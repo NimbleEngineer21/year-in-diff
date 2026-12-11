@@ -133,7 +133,9 @@ year-in-diff live --year 2026
 ```
 
 The deck adapts to the data it finds. Browse the [card catalog](skills/year-in-diff/references/cards.md)
-for examples ranging from a review duet to a three-line poem. A local HTML deck
+for examples ranging from a review duet to work on other owners' repositories.
+GitHub can also show repository creations, dated archives, and previously
+active personal repositories that went quiet. A local HTML deck
 and ASCII file work without an agent. With an agent, the same computed summary
 drives the choice of cards and their quips.
 

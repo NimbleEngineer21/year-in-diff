@@ -14,7 +14,8 @@ const ghViewer = "query { viewer { id login } }"
 const pageInfo = "pageInfo { hasNextPage endCursor }"
 const ghAuthor = "author { __typename login }"
 const ghReview = "id submittedAt state " + ghAuthor
-const ghPR = "id createdAt updatedAt mergedAt title repository { nameWithOwner } " + ghAuthor
+const ghRepo = "nameWithOwner owner { __typename } visibility licenseInfo { spdxId }"
+const ghPR = "id createdAt updatedAt mergedAt title repository { " + ghRepo + " } " + ghAuthor
 
 func ghActor(n object) string {
 	login := strings.ToLower(str(n, "author", "login"))
@@ -25,11 +26,11 @@ func ghActor(n object) string {
 }
 func ghPull(n object) row {
 	return row{Kind: "pr", Source: "github", ID: str(n, "id"), At: instant(n, "createdAt"), Actor: ghActor(n),
-		Group: str(n, "repository", "nameWithOwner"), Label: str(n, "title"), Done: instant(n, "mergedAt"), Revision: instant(n, "updatedAt")}
+		Group: str(n, "repository", "nameWithOwner"), Repo: githubRepository(asObject(n["repository"])), Label: str(n, "title"), Done: instant(n, "mergedAt"), Revision: instant(n, "updatedAt")}
 }
 func ghReviewRow(n, pr object) row {
 	return row{Kind: "review", Source: "github", ID: str(n, "id"), At: instant(n, "submittedAt"),
-		Actor: ghActor(n), Target: ghActor(pr), Group: str(pr, "repository", "nameWithOwner"), Revision: instant(pr, "updatedAt")}
+		Actor: ghActor(n), Target: ghActor(pr), Group: str(pr, "repository", "nameWithOwner"), Repo: githubRepository(asObject(pr["repository"])), Revision: instant(pr, "updatedAt")}
 }
 func ghCommit(n object, repo, login string) row {
 	return row{Kind: "commit", Source: "github", ID: str(n, "oid"), At: instant(n, "authoredDate"), Actor: login, Group: repo, Label: str(n, "messageHeadline")}
@@ -173,10 +174,11 @@ func ghReviewRows(a *api, pr object) ([]row, error) {
 type commitJob struct {
 	name string
 	window
+	facts repositoryFacts
 }
 
 func ghCommitRepos(a *api, w window) ([]object, error) {
-	q := "query($s:DateTime!,$e:DateTime!){viewer{contributionsCollection(from:$s,to:$e){commitContributionsByRepository(maxRepositories:100){repository{nameWithOwner}}}}}"
+	q := "query($s:DateTime!,$e:DateTime!){viewer{contributionsCollection(from:$s,to:$e){commitContributionsByRepository(maxRepositories:100){repository{" + ghRepo + "}}}}}"
 	r, err := a.graphql(ghURL, q, object{"s": iso(w.start), "e": iso(w.end.Add(-time.Second))}, 2)
 	return objects(field(r, "viewer", "contributionsCollection", "commitContributionsByRepository")), err
 }
@@ -209,7 +211,9 @@ func ghRepoCommits(a *api, job commitJob, viewerID, login string, cache response
 	}
 	var rows []row
 	for _, node := range nodes {
-		rows = append(rows, ghCommit(node, job.name, login))
+		r := ghCommit(node, job.name, login)
+		r.Repo = job.facts
+		rows = append(rows, r)
 	}
 	return rows, nil
 }
@@ -300,7 +304,7 @@ func ghConnection(a *api, year int, loc *time.Location, cache responseCache, iss
 			return result{}, err
 		}
 		for _, repo := range repos {
-			commitJobs = append(commitJobs, commitJob{str(repo, "repository", "nameWithOwner"), w})
+			commitJobs = append(commitJobs, commitJob{str(repo, "repository", "nameWithOwner"), w, githubRepository(asObject(repo["repository"]))})
 		}
 	}
 	commits, err := fourWorkers(commitJobs, func(job commitJob) ([]row, error) { return ghRepoCommits(a, job, viewerID, login, cache) })
@@ -310,6 +314,7 @@ func ghConnection(a *api, year int, loc *time.Location, cache responseCache, iss
 	for _, list := range commits {
 		out.Rows = append(out.Rows, list...)
 	}
+	out.Rows = append(out.Rows, ghRepositoryLifecycle(a, login, start, end)...)
 	return out, nil
 }
 

@@ -57,3 +57,19 @@ stays fresh until 14 days after close. Historical windows first fetched after
 that interval get a 14-day refresh cycle. Collection stops requesting new
 pages when its time budget is exhausted. Provider size, throttling, token
 visibility and indexing can limit coverage.
+
+
+## Repository history
+
+GitHub's creation contributions identify repositories created by the viewer.
+Dated archives cover repositories the viewer currently owns. A quiet
+repository is a personal repository that had visible work from the viewer
+last year and has none this year. Repositories already archived by the end
+of the recap are excluded from the quiet count. Current-year recaps reflect
+year-to-date activity.
+
+Outside-repository cards count the viewer's opened PRs, submitted reviews,
+and authored commits. The licensed-public subset uses GitHub's detected
+license and public visibility. The organization card compares the viewer's
+work across two years. It does not need organization audit-log permissions
+or report a date the viewer joined.

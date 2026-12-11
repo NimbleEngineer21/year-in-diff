@@ -18,6 +18,9 @@ one short sentence. Describe a change in activity without assigning a cause.
 | `tickets_done` | Tickets resolved or closed within the viewer's issue scope |
 | `docs` | Pages created or last edited by the viewer |
 | `top_repos` | Up to five repositories by opened PRs, authored commits and reviews given |
+| `repo_lifecycle` | GitHub-recorded creations, dated archives on personally owned repositories, and previously active personal repositories without visible work this year |
+| `outside_repos` | Repositories under another owner, the viewer’s PRs, reviews and commits there, and the subset GitHub detects as licensed public repositories |
+| `new_org_work` | Organizations with visible work this year and none in the prior year, when any prior-year GitHub work is visible |
 | `repo_range` | Distinct repositories across those same activities |
 | `taste_shift` | Highest-activity repository for each quarter with visible work, when leaders differ |
 | `first_repo` | A repository active this year and absent from the visible prior year |
@@ -45,3 +48,8 @@ First repo, deep cut, and year-over-year cards require visible prior-year work.
 The review duet and code twin display shared activity without partner names.
 Percentile ties count halfway through the tied group. The renderer assigns each
 selected card its own motif and rotates adjacent gradients.
+
+
+Repository inactivity represents a gap in the viewer's recorded work. Archive
+counts use GitHub's archive timestamps. Organization comparisons use work
+activity and do not infer membership dates.
