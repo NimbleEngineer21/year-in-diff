@@ -16,14 +16,17 @@ try {
     return page;
   };
   for (const name of ["demo", "catalog", "edge", "long", "xss"]) {
-    // Isolate download permissions and browser quotas between fixture decks.
-    const page = await freshPage();
     const unexpectedRequests = [];
-    const track = request => {
-      if (/^https?:/.test(request.url())) unexpectedRequests.push(request.url());
+    const openFixture = async (startAt = 0) => {
+      const page = await freshPage();
+      page.on("request", request => {
+        if (/^https?:/.test(request.url())) unexpectedRequests.push(request.url());
+      });
+      await page.goto(pathToFileURL(path.join(folder, name + ".html")).href);
+      for (let i = 0; i < startAt; i += 1) await page.keyboard.press("ArrowRight");
+      return page;
     };
-    page.on("request", track);
-    await page.goto(pathToFileURL(path.join(folder, name + ".html")).href);
+    let page = await openFixture();
     assert.equal(await page.locator('#stage svg').count(), 1);
     const total = Number(await page.locator("#counter").getAttribute("data-total"));
     assert.ok(total > 0);
@@ -31,6 +34,12 @@ try {
     const motifs = new Set();
     let lastTheme = null;
     for (let index = 0; index < total; index += 1) {
+      // Keep long fixtures from reaching the browser's repeated-download limit.
+      if (index > 0 && index % 8 === 0) {
+        assert.equal(await page.evaluate(() => window.fixtureExecuted), undefined);
+        await page.close();
+        page = await openFixture(index);
+      }
       const details = await page.locator("#stage svg").evaluate(svg => ({
         motif: svg.dataset.motif,
         theme: svg.dataset.theme,
@@ -72,20 +81,37 @@ try {
   }
   const page = await freshPage();
   await page.goto(pathToFileURL(path.join(folder, "demo.html")).href);
-  let quiz = page.getByRole("group", { name: "Quiz answers" });
+  const stage = page.locator("#stage");
+  const cover = await stage.boundingBox();
+  await stage.click({ position: { x: cover.width * .75, y: cover.height * .5 } });
+  assert.match(await page.locator("#counter").textContent(), /^2 \/ /);
+  assert.equal(await page.locator("#progress .seen").count(), 1);
+  await stage.click({ position: { x: cover.width * .2, y: cover.height * .5 } });
+  assert.match(await page.locator("#counter").textContent(), /^1 \/ /);
+
+  const quiz = page.getByRole("group", { name: "Quiz answers" });
   while (!(await quiz.isVisible()) && !(await page.getByRole("button", { name: "Next card" }).isDisabled())) {
     await page.getByRole("button", { name: "Next card" }).click();
   }
   assert.ok(await quiz.isVisible());
+  await page.setViewportSize({ width: 390, height: 844 });
+  const cardBox = await stage.boundingBox();
+  const quizBox = await quiz.boundingBox();
+  assert.ok(quizBox.x >= cardBox.x && quizBox.y >= cardBox.y);
+  assert.ok(quizBox.x + quizBox.width <= cardBox.x + cardBox.width &&
+    quizBox.y + quizBox.height <= cardBox.y + cardBox.height, "Quiz choices should fit inside the mobile card");
   await page.clock.install();
   await page.getByRole("button", { name: "Autoplay" }).click();
   await page.clock.fastForward(18000);
   assert.ok(await quiz.isVisible(), "Autoplay should wait on an unanswered quiz");
-  await quiz.getByRole("button").first().click();
+  await quiz.getByRole("button").last().focus();
+  await page.keyboard.press("Enter");
   assert.ok(await page.locator("#status").textContent());
+  assert.equal(await quiz.locator("button:focus").count(), 1, "Answering should keep focus on the choice");
+  assert.equal(await quiz.getByRole("button", { name: /correct answer/ }).count(), 1);
+  assert.equal(await stage.locator("[data-quiz-art]").getByText("✓", { exact: true }).count(), 1);
   await page.clock.runFor(8500);
   assert.ok(!(await quiz.isVisible()), "Autoplay should continue after a quiz answer");
-  await page.setViewportSize({ width: 390, height: 844 });
   assert.ok(await page.getByRole("button", { name: "Download PNG" }).isVisible());
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390);
 
