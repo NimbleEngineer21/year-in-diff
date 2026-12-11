@@ -13,9 +13,9 @@ forks and independent changes.
    A review needs its PR author's identity as `Target`. Use `Done` for merge
    and close instants and `Revision` for competing copies.
 3. Return the viewer identity and rows. Register the provider in `live.go`,
-   add its credential and identity probe, and document its scope. GitLab and
-   Bitbucket can extend the existing code-host interface by returning the
-   same normalized result as GitHub.
+   add its credential and identity probe, and document its scope. Add future GitLab or Bitbucket
+   collectors as provider-specific functions that return the same normalized
+   result as GitHub.
 4. Add sanitized normalization and pagination fixtures. Verify only
    the viewer's statistics reach the summary.
 
@@ -31,5 +31,5 @@ node tests/browser.mjs output/decks
 ```
 
 Node and Playwright are for browser verification. The tagged release workflow
-builds per-platform bundles and checksums. Pass a second output directory to
+builds per-platform bundles with a pinned toolchain and generates provenance attestations and checksums. Pass a second output directory to
 the browser test to export the synthetic README frames.

@@ -99,6 +99,13 @@
 <script>
 "use strict";
 const deck = JSON.parse(document.querySelector("#deck-data").textContent);
+for (const card of deck.cards) {
+  card.unit ??= "";
+  card.items ??= [];
+  card.bins ??= [];
+  card.lines ??= [];
+  card.options ??= [];
+}
 const NS = "http://www.w3.org/2000/svg";
 const W = 1080, H = 1350;
 const INK = "#fff8f1";

@@ -23,6 +23,7 @@ func command(input string, args ...string) (string, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, args[0], args[1:]...)
+	cmd.WaitDelay = time.Second
 	if input != "" {
 		cmd.Stdin = strings.NewReader(input)
 	} else {
@@ -31,6 +32,14 @@ func command(input string, args ...string) (string, error) {
 	out, err := cmd.Output()
 	return strings.TrimSpace(string(out)), err
 }
+func clearClipboard(args []string) error {
+	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, args[0], args[1:]...)
+	cmd.WaitDelay = time.Second
+	return cmd.Run()
+}
+
 func available(name string) bool { _, e := exec.LookPath(name); return e == nil }
 
 func getToken(provider string) string {
@@ -65,7 +74,10 @@ func readSecrets() (map[string]string, error) {
 	if root == "" {
 		return nil, errors.New("could not locate the user home directory")
 	}
-	path := filepath.Join(root, "credentials.json")
+	return readSecretsAt(filepath.Join(root, "credentials.json"))
+}
+
+func readSecretsAt(path string) (map[string]string, error) {
 	info, err := os.Lstat(path)
 	if errors.Is(err, os.ErrNotExist) {
 		return map[string]string{}, nil
@@ -84,40 +96,48 @@ func saveToken(provider, value string) (string, error) {
 	if saveCredential(provider, value) {
 		return "OS credential store", nil
 	}
-	values, err := readSecrets()
+	root := baseDir()
+	if root == "" {
+		return "", errors.New("could not locate the user home directory")
+	}
+	path := filepath.Join(root, "credentials.json")
+	return path, saveTokenFile(path, provider, value)
+}
+
+func saveTokenFile(path, provider, value string) error {
+	values, err := readSecretsAt(path)
 	if err != nil {
-		return "", err
+		return err
 	}
 	values[provider] = value
-	root := baseDir()
-	path := filepath.Join(root, "credentials.json")
+	root := filepath.Dir(path)
 	if runtime.GOOS != "windows" {
-		return path, writeJSON(path, values)
+		return writeJSON(path, values)
 	}
 	if err = os.MkdirAll(root, 0700); err != nil {
-		return "", err
+		return err
 	}
 	pending, err := os.MkdirTemp(root, ".credential-")
 	if err != nil {
-		return "", err
+		return err
 	}
 	defer os.RemoveAll(pending)
 	// Restrict access before exposing even a temporary copy.
 	f, err := os.Create(filepath.Join(pending, "credential.json"))
 	if err != nil {
-		return "", err
+		return err
 	}
 	candidate := f.Name()
 	if err = f.Close(); err != nil {
-		return "", err
+		return err
 	}
 	if !secureTokenFile(candidate, true) {
-		return "", errors.New("could not restrict the credential file to your Windows account")
+		return errors.New("could not restrict the credential file to your Windows account")
 	}
 	if err = writeRestrictedJSON(candidate, values); err != nil {
-		return "", err
+		return err
 	}
-	return path, os.Rename(candidate, path)
+	return os.Rename(candidate, path)
 }
 
 func providerSettings(name string) providerConfig {

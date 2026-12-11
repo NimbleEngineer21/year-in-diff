@@ -27,6 +27,7 @@ jobs:
         with:
           go-version-file: skills/year-in-diff/go.mod
           cache: false
+      - run: go -C skills/year-in-diff vet ./...
       - run: go -C skills/year-in-diff test -count=1 ./...
         env:
           YID_FIXTURE_DIR: ${{ github.workspace }}/output/decks
