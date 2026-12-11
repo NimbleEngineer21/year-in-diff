@@ -116,6 +116,10 @@ try {
   assert.ok(shared.size >= 5000);
   await page.getByRole("button", { name: "Previous card" }).click();
   assert.ok(!(await sharing.isVisible()));
+  const staticPage = await browser.newPage({ javaScriptEnabled: false });
+  await staticPage.goto(pathToFileURL(path.join(folder, "demo.html")).href);
+  assert.equal(await staticPage.getByRole("heading", { name: "2026 in Diff", exact: true }).first().isVisible(), true);
+  await staticPage.close();
   assert.deepEqual(faults, []);
   console.log("Demo, zero series, long labels, XSS, PNGs, quiz autoplay, and sharing passed.");
 } finally {

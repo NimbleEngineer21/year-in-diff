@@ -116,7 +116,15 @@ def render(summary, output, choices=None, all_candidates=False):
     for literal, replacement in (("<", "\\u003c"), (">", "\\u003e"), ("&", "\\u0026")):
         encoded = encoded.replace(literal, replacement)
     output.parent.mkdir(parents=True, exist_ok=True)
-    output.write_text(TEMPLATE.read_text(encoding="utf-8").replace("@@DATA@@", encoded), encoding="utf-8")
+    from html import escape
+    fallback = (f'<article class="static-deck"><h1>{data["year"]} in Diff</h1>'
+                '<p>Open this HTML file in a browser for the full deck and PNG export.</p>'
+                + "".join(f"<section><pre>{escape(ascii_card(card))}</pre></section>" for card in cards)
+                + "</article>")
+    tokens = {"@@DATA@@": encoded, "@@FALLBACK@@": fallback}
+    template = re.sub(r"@@(?:DATA|FALLBACK)@@", lambda token: tokens[token[0]],
+                      TEMPLATE.read_text(encoding="utf-8"))
+    output.write_text(template, encoding="utf-8")
     return cards
 
 

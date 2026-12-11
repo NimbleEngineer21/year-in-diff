@@ -20,6 +20,10 @@
     gap: clamp(22px, 6vw, 90px); padding-block: 26px; align-items: start; }
   .frame { min-width: 0; width: 100%; }
   #stage { aspect-ratio: 4 / 5; inline-size: 100%; background: #242044; box-shadow: 8px 8px 0 #cacbe1; }
+  #stage:has(.static-deck) { aspect-ratio: auto; min-height: 300px; color: #fff8f1; }
+  .static-deck { padding: 24px; }
+  .static-deck h2 { font-size: 1.05rem; }
+  .static-deck pre { font: inherit; white-space: pre-wrap; overflow-wrap: anywhere; }
   #stage > svg { display: block; inline-size: 100%; height: auto; }
   aside { display: grid; gap: 14px; padding-block: 12px; }
   .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
@@ -60,7 +64,7 @@
 <div class="shell">
   <header><span class="brand">Year in Diff</span><span id="source"></span></header>
   <main>
-    <div class="frame"><div id="stage"></div></div>
+    <div class="frame"><div id="stage">@@FALLBACK@@</div></div>
     <aside aria-label="Deck controls">
       <div class="row">
         <button id="prev" aria-label="Previous card">←</button>
@@ -95,6 +99,13 @@
 <script>
 "use strict";
 const deck = JSON.parse(document.querySelector("#deck-data").textContent);
+for (const card of deck.cards) {
+  card.unit ??= "";
+  card.items ??= [];
+  card.bins ??= [];
+  card.lines ??= [];
+  card.options ??= [];
+}
 const NS = "http://www.w3.org/2000/svg";
 const W = 1080, H = 1350;
 const INK = "#fff8f1";
