@@ -24,20 +24,20 @@ type result struct {
 type pair [2]any
 
 type card struct {
-	ID      string   `json:"id"`
-	Title   string   `json:"title"`
-	Layout  string   `json:"layout"`
-	Unit    string   `json:"unit"`
-	Value   any      `json:"value,omitempty"`
-	Items   []pair   `json:"items"`
-	Bins    []int    `json:"bins"`
-	Lines   []string `json:"lines"`
-	Options []any    `json:"options"`
-	Answer  int      `json:"answer"`
-	Quip    string   `json:"quip"`
-	Private bool     `json:"private,omitempty"`
-	Theme   int      `json:"theme"`
-	Motif   int      `json:"motif"`
+	ID      string    `json:"id"`
+	Title   string    `json:"title"`
+	Layout  string    `json:"layout"`
+	Unit    string    `json:"unit,omitempty"`
+	Value   any       `json:"value,omitempty"`
+	Items   []pair    `json:"items,omitempty"`
+	Bins    []float64 `json:"bins,omitempty"`
+	Lines   []string  `json:"lines,omitempty"`
+	Options []any     `json:"options,omitempty"`
+	Answer  *int      `json:"answer,omitempty"`
+	Quip    string    `json:"quip,omitempty"`
+	Private bool      `json:"private,omitempty"`
+	Theme   *int      `json:"theme,omitempty"`
+	Motif   *int      `json:"motif,omitempty"`
 }
 
 type summary struct {
@@ -115,8 +115,12 @@ func counts(rows []row) map[string]int {
 
 func ranked(m map[string]int) []string {
 	keys := slices.Collect(maps.Keys(m))
+	folded := make(map[string]string, len(keys))
+	for _, key := range keys {
+		folded[key] = foldLabel(key)
+	}
 	slices.SortFunc(keys, func(a, b string) int {
-		return cmp.Or(cmp.Compare(m[b], m[a]), strings.Compare(strings.ToLower(a), strings.ToLower(b)), strings.Compare(a, b))
+		return cmp.Or(cmp.Compare(m[b], m[a]), strings.Compare(folded[a], folded[b]), strings.Compare(a, b))
 	})
 	return keys
 }
@@ -195,9 +199,13 @@ func highlightPairs(stats map[string]any) []pair {
 			list = append(list, pair{item.Label, n})
 		}
 	}
-	if i := slices.IndexFunc(list, func(p pair) bool { return p[0] == "PRs merged" }); i > 0 && list[0][0] == "PRs opened" {
+	if i := slices.IndexFunc(list, func(p pair) bool { return p[0] == "PRs merged" }); i > 0 {
 		merged := list[i]
-		list = slices.Insert(slices.Delete(list, i, i+1), 1, merged)
+		position := 0
+		if list[0][0] == "PRs opened" {
+			position = 1
+		}
+		list = slices.Insert(slices.Delete(list, i, i+1), position, merged)
 	}
 	return list
 }
@@ -264,7 +272,11 @@ func analyze(rows []row, year int, identities map[string]string, opt analysisOpt
 		"tickets_done": len(completed), "pages": len(docs), "repositories": len(repos)}
 	title := fmt.Sprintf("%d in Diff", year)
 	list := cardList{{ID: "cover", Title: title, Layout: "cover", Unit: "Your engineering year in review"}}
+	if opt.Percentile != nil {
+		stats["percentile"] = *opt.Percentile
+	}
 	if len(work)+len(completed)+len(merged)+len(receive) == 0 {
+		addRepositoryCards(&list, code, earlier, repos, year, opt)
 		list.add(card{ID: "empty", Title: "A quiet year in the data", Layout: "cover", Unit: "No self activity in the connected sources"})
 		return summary{Schema: 1, Year: year, Mode: opt.Mode, Sources: slices.Sorted(maps.Keys(identities)), Stats: stats, Cards: list}
 	}
@@ -277,7 +289,6 @@ func analyze(rows []row, year int, identities map[string]string, opt analysisOpt
 	list.bars("totals", "The year in numbers", items, "")
 	if opt.Percentile != nil && len(prs) > 0 {
 		n := *opt.Percentile
-		stats["percentile"] = n
 		list.add(card{ID: "percentile", Title: "Your PR percentile", Layout: "metric", Value: ordinal(n), Unit: "Among active members in the selected organization", Private: true})
 	}
 	for _, m := range []struct{ id, title, unit string }{
@@ -309,7 +320,7 @@ func analyze(rows []row, year int, identities map[string]string, opt analysisOpt
 	mix := []int{len(prs) + len(commits) + len(merged), len(reviews), len(tickets) + len(completed), len(docs)}
 	list.add(card{ID: "archetype", Title: "Your work archetype", Layout: "metric", Value: names[slices.Index(mix, slices.Max(mix))], Unit: "Based on your activity mix"})
 	if n := len(repos); n > 0 {
-		list.add(card{ID: "quiz", Title: "How many repositories did you work in?", Layout: "quiz", Options: []any{n, n + 2, n + 5}})
+		list.add(card{ID: "quiz", Title: "How many repositories did you work in?", Layout: "quiz", Options: []any{n, n + 2, n + 5}, Answer: intPointer(0)})
 	}
 	list.add(card{ID: "haiku", Title: "A year in three lines", Layout: "poem", Lines: []string{"Blue light on the keys", "Small changes find their places", "Morning starts again"}})
 	list.add(card{ID: "share", Title: title, Layout: "share", Items: highlightPairs(stats)})
@@ -428,7 +439,7 @@ func addTimeCards(list *cardList, stats map[string]any, commits, work []row, opt
 		list.bars("commit_mix", "The commit mix", rankedPairs(types, nil, 6), "Commit title prefixes")
 		if opt.Chronotype {
 			stats["hours"] = hours
-			list.add(card{ID: "chronotype", Title: "When you hit commit", Layout: "hist", Bins: hours, Unit: "Local hour of authored commits", Private: true})
+			list.add(card{ID: "chronotype", Title: "When you hit commit", Layout: "hist", Bins: floatBins(hours), Unit: "Local hour of authored commits", Private: true})
 		}
 	}
 	if len(work) == 0 {
@@ -442,10 +453,10 @@ func addTimeCards(list *cardList, stats map[string]any, commits, work []row, opt
 		days[time.Date(y, m, d, 0, 0, 0, 0, time.UTC)] = true
 	}
 	stats["active_days"] = len(days)
-	list.add(card{ID: "monthly", Title: "A year in motion", Layout: "hist", Bins: months, Unit: "Activity by month"})
+	list.add(card{ID: "monthly", Title: "A year in motion", Layout: "hist", Bins: floatBins(months), Unit: "Activity by month"})
 	peak := slices.Max(months)
 	m := time.Month(slices.Index(months, peak) + 1)
-	list.add(card{ID: "peak_month", Title: "Peak season", Layout: "metric", Value: m.String()[:3], Unit: fmt.Sprintf("%d recorded contributions", peak)})
+	list.add(card{ID: "peak_month", Title: "Peak season", Layout: "metric", Value: m.String()[:3], Unit: groupedCount(peak) + " recorded contributions"})
 	list.metric("active_days", "Days on the record", len(days), "Days with recorded work")
 	ordered := slices.Collect(maps.Keys(days))
 	slices.SortFunc(ordered, func(a, b time.Time) int { return a.Compare(b) })
@@ -467,4 +478,26 @@ func addTimeCards(list *cardList, stats map[string]any, commits, work []row, opt
 		items = append(items, pair{time.Weekday((i + 1) % 7).String()[:3], n})
 	}
 	list.bars("weekdays", "The week at work", items, "Active days by weekday")
+}
+
+func intPointer(n int) *int { return &n }
+
+func floatBins(ints []int) []float64 {
+	bins := make([]float64, len(ints))
+	for i, n := range ints {
+		bins[i] = float64(n)
+	}
+	return bins
+}
+
+func groupedCount(n int) string {
+	s := strconv.Itoa(n)
+	var text strings.Builder
+	for i, ch := range s {
+		if i > 0 && (len(s)-i)%3 == 0 {
+			text.WriteByte(',')
+		}
+		text.WriteRune(ch)
+	}
+	return text.String()
 }

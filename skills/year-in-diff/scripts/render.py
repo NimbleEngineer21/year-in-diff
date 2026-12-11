@@ -121,8 +121,10 @@ def render(summary, output, choices=None, all_candidates=False):
                 '<p>Open this HTML file in a browser for the full deck and PNG export.</p>'
                 + "".join(f"<section><pre>{escape(ascii_card(card))}</pre></section>" for card in cards)
                 + "</article>")
-    template = TEMPLATE.read_text(encoding="utf-8").replace("@@FALLBACK@@", fallback)
-    output.write_text(template.replace("@@DATA@@", encoded), encoding="utf-8")
+    tokens = {"@@DATA@@": encoded, "@@FALLBACK@@": fallback}
+    template = re.sub(r"@@(?:DATA|FALLBACK)@@", lambda token: tokens[token[0]],
+                      TEMPLATE.read_text(encoding="utf-8"))
+    output.write_text(template, encoding="utf-8")
     return cards
 
 

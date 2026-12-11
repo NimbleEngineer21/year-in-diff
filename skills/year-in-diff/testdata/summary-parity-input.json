@@ -1,0 +1,19 @@
+[
+  {
+    "name": "historical-only",
+    "percentile": 83,
+    "rows": [
+      {"Kind":"commit","Source":"github","ID":"prior","Actor":"self","Group":"self/previous","At":"2025-06-02T00:00:00Z"}
+    ]
+  },
+  {
+    "name": "merged-and-reviewed",
+    "rows": [
+      {"Kind":"commit","Source":"github","ID":"batch","Actor":"self","Group":"self/project","At":"2026-02-01T02:00:00Z","Label":"fix: test","Repeat":1234},
+      {"Kind":"commit","Source":"github","ID":"street-a","Actor":"self","Group":"Straße/tool","At":"2026-02-01T02:00:00Z"},
+      {"Kind":"commit","Source":"github","ID":"street-b","Actor":"self","Group":"STRASSE/tool","At":"2026-02-01T02:00:00Z"},
+      {"Kind":"pr","Source":"github","ID":"merged","Actor":"self","Group":"self/previous","At":"2025-06-02T00:00:00Z","Done":"2026-02-01T02:00:00Z"},
+      {"Kind":"review","Source":"github","ID":"reviewed","Actor":"self","Target":"peer","Group":"community/project","At":"2026-02-02T03:00:00Z"}
+    ]
+  }
+]
