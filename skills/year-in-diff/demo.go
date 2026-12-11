@@ -9,7 +9,7 @@ import (
 func demo(year int) summary {
 	random := rand.New(rand.NewSource(43))
 	start, _ := yearBounds(year, time.UTC)
-	repos := []string{"paper-kite", "violet-api", "north-star", "relay", "map-room"}
+	repos := []string{"riya/paper-kite", "riya/violet-api", "studio/north-star", "community/relay", "riya/map-room"}
 	commitTypes := []string{"fix", "fix", "feat", "feat", "refactor", "docs", "test", "chore"}
 	peers := []string{"kavi", "kavi", "robin", "tal"}
 	tickets := []string{"jira", "linear", "github-issues"}
@@ -48,6 +48,16 @@ func demo(year int) summary {
 		}
 	}
 	rows = append(rows, row{Kind: "commit", Source: "github", ID: "rare", Actor: "riya", At: atDay(88), Group: repos[4], Label: "docs: notes"})
+	rows = append(rows,
+		row{Kind: "commit", Source: "github", ID: "quiet", Actor: "riya", Group: "riya/old-console", At: atDay(-30)},
+		row{Kind: "repo_created", Source: "github", ID: "created", Actor: "riya", Group: repos[1], At: atDay(20)},
+		row{Kind: "repo_archived", Source: "github", ID: "archived", Actor: "riya", Group: "riya/cabinet", At: atDay(175)})
+	for i := range rows {
+		if rows[i].Group == repos[2] || rows[i].Group == repos[3] {
+			rows[i].Repo = repositoryFacts{ownerType: "Organization", publicLicensed: rows[i].Group == repos[3], ownerID: rows[i].Group}
+		}
+	}
+	rows = append(rows, row{Kind: "commit", Source: "github", ID: "past-org", Actor: "riya", At: atDay(-85), Group: repos[2], Repo: repositoryFacts{ownerType: "Organization", ownerID: repos[2]}})
 	score := 83
-	return analyze(rows, year, identities, analysisOptions{Zone: time.UTC, Chronotype: true, Labels: true, Percentile: &score, Mode: "demo"})
+	return analyze(rows, year, identities, analysisOptions{Zone: time.UTC, Chronotype: true, Labels: true, Percentile: &score, Mode: "demo", ArchiveInventoryReady: true})
 }

@@ -201,6 +201,7 @@ func live(args []string, w io.Writer) error {
 	who := map[string]string{}
 	var rows []row
 	var github *api
+	var archivesReady bool
 	var failed []string
 	for _, item := range sources {
 		fmt.Fprintln(os.Stderr, "Reading", item.name+"…")
@@ -214,6 +215,7 @@ func live(args []string, w io.Writer) error {
 		rows = append(rows, data.Rows...)
 		if item.name == "github" {
 			github = client
+			archivesReady = data.ArchiveInventoryReady
 		}
 	}
 	if len(who) == 0 {
@@ -242,7 +244,7 @@ func live(args []string, w io.Writer) error {
 			fmt.Fprintln(os.Stderr, "No organization percentile is available for this viewer and year.")
 		}
 	}
-	s := analyze(rows, *year, who, analysisOptions{Zone: loc, Chronotype: *chronotype, Labels: *labels, Mode: mode, Percentile: score})
+	s := analyze(rows, *year, who, analysisOptions{Zone: loc, Chronotype: *chronotype, Labels: *labels, Mode: mode, Percentile: score, ArchiveInventoryReady: archivesReady})
 	s.Unavailable = failed
 	location := filepath.Join(yearDir, "summary.json")
 	if err = writeJSON(location, s); err != nil {

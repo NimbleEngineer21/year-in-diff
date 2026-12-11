@@ -18,9 +18,9 @@ import (
 //go:embed assets/deck.html
 var deckTemplate string
 
-var motifs = []int{0, 10, 7, 20, 3, 13, 26, 8, 14, 5, 18, 2, 11, 21, 4, 29, 16, 24, 1, 17, 9, 15, 22, 12, 27, 6, 30, 25, 19, 23, 28, 31, 32, 33, 34, 35}
+var motifs = []int{0, 10, 7, 20, 3, 13, 26, 8, 14, 5, 18, 2, 11, 21, 4, 29, 16, 24, 1, 17, 9, 15, 22, 12, 27, 6, 30, 25, 19, 23, 28, 31, 32, 33, 34, 35, 36, 37, 38, 39}
 var themes = []int{0, 2, 1, 4, 5, 3}
-var defaultOrder = []string{"totals", "top_repos", "taste_shift", "review_duet", "tickets_done", "commits", "commit_mix", "docs", "monthly", "archetype", "chronotype", "percentile", "quiz", "haiku", "reviews_given", "code_twin", "peak_month"}
+var defaultOrder = []string{"totals", "top_repos", "repo_lifecycle", "outside_repos", "new_org_work", "percentile", "chronotype", "quiz", "haiku", "taste_shift", "review_duet", "tickets_done", "commits", "commit_mix", "docs", "monthly", "archetype", "reviews_given", "code_twin", "peak_month"}
 var safeID = regexp.MustCompile(`^[a-z0-9_-]{1,40}$`)
 var demoQuips = map[string]string{
 	"cover": "For the changes that made it out of the draft.", "totals": "Small changes add up fast.",
@@ -193,8 +193,8 @@ func choose(s summary, selected *selection, all bool) ([]card, error) {
 		for _, c := range s.Cards {
 			add(c.ID)
 		}
-		if !all && hasCover && len(order) > 14 {
-			order = order[:14]
+		if !all && hasCover && len(order) > 16 {
+			order = order[:16]
 		}
 	}
 	if _, ok := byID["cover"]; ok {

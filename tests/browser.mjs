@@ -9,10 +9,15 @@ const imageFolder = process.argv[3] ? path.resolve(process.argv[3]) : null;
 if (imageFolder) await mkdir(imageFolder, { recursive: true });
 const browser = await chromium.launch({ headless: true });
 try {
-  const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
   const faults = [];
-  page.on("pageerror", error => faults.push(error.message));
+  const freshPage = async () => {
+    const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+    page.on("pageerror", error => faults.push(error.message));
+    return page;
+  };
   for (const name of ["demo", "catalog", "edge", "long", "xss"]) {
+    // Isolate download permissions and browser quotas between fixture decks.
+    const page = await freshPage();
     const unexpectedRequests = [];
     const track = request => {
       if (/^https?:/.test(request.url())) unexpectedRequests.push(request.url());
@@ -63,8 +68,9 @@ try {
     }
     assert.equal(await page.evaluate(() => window.fixtureExecuted), undefined);
     assert.deepEqual(unexpectedRequests, []);
-    page.off("request", track);
+    await page.close();
   }
+  const page = await freshPage();
   await page.goto(pathToFileURL(path.join(folder, "demo.html")).href);
   let quiz = page.getByRole("group", { name: "Quiz answers" });
   while (!(await quiz.isVisible()) && !(await page.getByRole("button", { name: "Next card" }).isDisabled())) {

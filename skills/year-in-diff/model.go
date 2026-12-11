@@ -14,11 +14,13 @@ import (
 type row struct {
 	Kind, Source, ID, Actor, Group, Label, Target string
 	At, Done, Revision                            time.Time
+	Repo                                          repositoryFacts
 }
 
 type result struct {
-	Identity string
-	Rows     []row
+	Identity              string
+	Rows                  []row
+	ArchiveInventoryReady bool
 }
 
 type pair [2]any
@@ -51,10 +53,11 @@ type summary struct {
 }
 
 type analysisOptions struct {
-	Zone               *time.Location
-	Chronotype, Labels bool
-	Percentile         *int
-	Mode               string
+	Zone                  *time.Location
+	Chronotype, Labels    bool
+	Percentile            *int
+	ArchiveInventoryReady bool
+	Mode                  string
 }
 
 func yearBounds(year int, loc *time.Location) (time.Time, time.Time) {
@@ -192,7 +195,7 @@ type metricDef struct{ Key, Label string }
 
 func highlightPairs(stats map[string]any) []pair {
 	primary := []metricDef{{"prs", "PRs opened"}, {"reviews_given", "Reviews given"}, {"commits", "Commits"}, {"tickets_done", "Tickets done"}, {"pages", "Pages"}}
-	more := []metricDef{{"merges", "PRs merged"}, {"repositories", "Repositories"}, {"reviews_received", "Reviews received"}, {"tickets", "Tickets opened"}, {"active_days", "Active days"}}
+	more := []metricDef{{"merges", "PRs merged"}, {"repositories", "Repositories"}, {"reviews_received", "Reviews received"}, {"tickets", "Tickets opened"}, {"active_days", "Active days"}, {"repositories_created", "Repos created"}, {"repositories_archived", "Repos archived"}}
 	var list []pair
 	for _, item := range append(primary, more...) {
 		if n, ok := stats[item.Key].(int); ok && n > 0 && len(list) < 5 {
@@ -233,10 +236,14 @@ func analyze(rows []row, year int, identities map[string]string, opt analysisOpt
 	start, end := yearBounds(year, opt.Zone)
 	prior, _ := yearBounds(year-1, opt.Zone)
 	current := make(map[string][]row)
-	var earlier, merged, completed []row
+	var earlier, merged, completed, archived []row
 	for _, r := range dedupe(rows) {
 		viewer := identities[r.Source]
 		if !isSelf(r, viewer) {
+			continue
+		}
+		if r.Kind == "repo_archived" {
+			archived = append(archived, r)
 			continue
 		}
 		if between(r.At, start, end) {
@@ -275,9 +282,15 @@ func analyze(rows []row, year int, identities map[string]string, opt analysisOpt
 	if opt.Percentile != nil {
 		stats["percentile"] = *opt.Percentile
 	}
+	addRepositorySignals(&list, stats, code, earlier, merged, current["repo_created"], archived, identities["github"], start, end, opt.ArchiveInventoryReady)
 	if len(work)+len(completed)+len(merged)+len(receive) == 0 {
+		hasLifecycle := len(list) > 1
 		addRepositoryCards(&list, code, earlier, repos, year, opt)
-		list.add(card{ID: "empty", Title: "A quiet year in the data", Layout: "cover", Unit: "No self activity in the connected sources"})
+		if !hasLifecycle {
+			list.add(card{ID: "empty", Title: "A quiet year in the data", Layout: "cover", Unit: "No self activity in the connected sources"})
+		} else if highlights := highlightPairs(stats); len(highlights) > 0 {
+			list.add(card{ID: "share", Title: title, Layout: "share", Items: highlights})
+		}
 		return summary{Schema: 1, Year: year, Mode: opt.Mode, Sources: slices.Sorted(maps.Keys(identities)), Stats: stats, Cards: list}
 	}
 	headlines := []pair{{"Pull requests opened", len(prs)}, {"Reviews given", len(give)}, {"Commits", len(commits)},
@@ -323,7 +336,9 @@ func analyze(rows []row, year int, identities map[string]string, opt analysisOpt
 		list.add(card{ID: "quiz", Title: "How many repositories did you work in?", Layout: "quiz", Options: []any{n, n + 2, n + 5}, Answer: intPointer(0)})
 	}
 	list.add(card{ID: "haiku", Title: "A year in three lines", Layout: "poem", Lines: []string{"Blue light on the keys", "Small changes find their places", "Morning starts again"}})
-	list.add(card{ID: "share", Title: title, Layout: "share", Items: highlightPairs(stats)})
+	if highlights := highlightPairs(stats); len(highlights) > 0 {
+		list.add(card{ID: "share", Title: title, Layout: "share", Items: highlights})
+	}
 	return summary{Schema: 1, Year: year, Mode: opt.Mode, Sources: slices.Sorted(maps.Keys(identities)), Stats: stats, Cards: list}
 }
 

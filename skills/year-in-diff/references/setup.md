@@ -62,3 +62,20 @@ The collector respects provider retry and rate-limit reset times within its
 time budget. Provider size, throttling, token visibility, and indexing can
 limit coverage. A Confluence page with missing creator information counts
 when its recorded latest editor is the viewer.
+
+## Repository history
+
+GitHub's creation contributions identify repositories created by the viewer.
+Dated archives cover non-fork repositories the viewer currently owns. A quiet
+repository is a personal repository that had visible work from the viewer
+last year and has none this year. Repositories already archived by the end
+of the recap are excluded from the quiet count. That count requires a
+complete archive lookup. Current-year recaps reflect year-to-date activity.
+
+Outside-repository cards count the viewer's opened PRs, submitted reviews,
+and authored commits outside their personal namespace, including work in
+organizations they own. The licensed-public subset uses GitHub's detected
+license and public visibility. The organization card requires prior-year
+organization activity and compares stable organization IDs across two years.
+It covers the fetched PRs, reviews, and authored default-branch commits.
+It does not report membership or activity outside those records.
