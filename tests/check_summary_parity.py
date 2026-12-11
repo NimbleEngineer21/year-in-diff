@@ -11,7 +11,7 @@ from core import Row, UTC, stamp
 
 
 def reference_cases():
-    inputs = json.loads((ROOT / "testdata/summary-parity-input.json").read_text())
+    inputs = json.loads((ROOT / "testdata/summary-parity-input.json").read_text(encoding="utf-8"))
     expected = {}
     for case in inputs:
         rows = []
@@ -29,9 +29,10 @@ def reference_cases():
 
 
 if __name__ == "__main__":
-    result = reference_cases()
+    # Compare the public JSON representation, where Python tuples are arrays.
+    result = json.loads(json.dumps(reference_cases()))
     if "--write" in sys.argv:
         path = ROOT / "testdata/summary-parity-expected.json"
         path.write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
     else:
-        assert result == json.loads((ROOT / "testdata/summary-parity-expected.json").read_text())
+        assert result == json.loads((ROOT / "testdata/summary-parity-expected.json").read_text(encoding="utf-8"))
