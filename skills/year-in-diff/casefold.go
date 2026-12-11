@@ -17,7 +17,11 @@ func foldLabel(label string) string {
 	return folded.String()
 }
 
-// Full default folds that differ from simple lowercase, Unicode 17.0.0.
+// Generated from CPython 3.15.0's Unicode 17.0.0 database. For each code
+// point, include str.casefold() when it differs from str.lower() or when
+// str.lower() expands to multiple code points. Other runes use Go's simple
+// lowercase mapping. Python 3.9 can differ on characters added to Unicode
+// after its database version.
 var specialFold = map[rune]string{
 	0xB5:   "μ",
 	0xDF:   "ss",
