@@ -155,6 +155,13 @@ try {
   assert.ok(shared.size >= 5000);
   await page.getByRole("button", { name: "Previous card" }).click();
   assert.ok(!(await sharing.isVisible()));
+
+  const touchPage = await browser.newPage({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+  await touchPage.goto(pathToFileURL(path.join(folder, "demo.html")).href);
+  assert.ok(await touchPage.getByRole("button", { name: "Next card" }).isVisible());
+  assert.ok(!(await touchPage.getByText("Use ← and → to move.", { exact: true }).isVisible()));
+  await touchPage.close();
+
   const staticPage = await browser.newPage({ javaScriptEnabled: false });
   await staticPage.goto(pathToFileURL(path.join(folder, "demo.html")).href);
   assert.equal(await staticPage.getByRole("heading", { name: "2026 in Diff", exact: true }).first().isVisible(), true);

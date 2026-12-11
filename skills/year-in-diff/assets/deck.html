@@ -88,6 +88,9 @@
   #sharing a { color: var(--ink); font-size: .85rem; padding: 4px; text-underline-offset: .18em; }
   .control-footer #status { min-height: 1.3rem; margin-inline-start: auto; text-align: end; }
   [hidden] { display: none !important; }
+  @media (pointer: coarse) {
+    .keyboard-hint { display: none; }
+  }
   @media (max-width: 365px) {
     .shell { width: calc(100% - 24px); }
     .controls { justify-content: center; }
@@ -129,7 +132,7 @@
       </div>
     </div>
     <div class="control-footer">
-      <p>Use ← and → to move.</p>
+      <p class="keyboard-hint">Use ← and → to move.</p>
       <p id="status" role="status"></p>
     </div>
   </div>
