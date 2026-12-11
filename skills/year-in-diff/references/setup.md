@@ -1,0 +1,55 @@
+# Source setup
+
+Use Python 3.9+ and the providers' read permissions. Demo mode works offline.
+On Windows, use `py -3` in place of `python3`.
+
+| Provider | Credentials and scope |
+| --- | --- |
+| GitHub code | A signed-in `gh` for github.com or `GITHUB_TOKEN`. Grant access to the repositories you want covered. Commits come from default branches of repositories visible in the contribution index. GitHub's PR search determines visible PRs and review candidates. |
+| GitHub Issues | Same credential. Set `YID_GITHUB_ISSUES=1` or request `--sources github-issues`. Counts visible authored or currently assigned issues. |
+| Jira Cloud | `JIRA_API_TOKEN`, `YID_JIRA_EMAIL`, and `YID_JIRA_SITE` such as `https://team.atlassian.net`. For a scoped token, set `YID_JIRA_CLOUD_ID` instead of the site. Counts visible reported or currently assigned issues. |
+| Linear | `LINEAR_API_KEY` from your own account. Counts visible issues you created or are currently assigned. |
+| Confluence Cloud | `CONFLUENCE_API_TOKEN`, `YID_CONFLUENCE_EMAIL`, and `YID_CONFLUENCE_SITE`. For a scoped token, set `YID_CONFLUENCE_CLOUD_ID` instead of the site. Counts pages created by the viewer or with the viewer as the latest editor. |
+| Notion | `NOTION_TOKEN` from a connection with read access to the pages you want covered, or a personal access token. Workspace-owned connections also require `YID_NOTION_USER_ID` set to your own human user ID. Counts created or most-recently-edited pages visible to the token. |
+
+Create a token in the provider UI. Copy it and run, for example,
+`python3 scripts/login.py linear`. The script checks the token shape, makes one
+identity API call, writes the validated token, then clears it from the clipboard
+if it is still there. On Linux, clipboard login uses wl-clipboard, xclip, or
+xsel when available. Environment credentials also work on headless machines
+and can use token formats outside the clipboard detector's patterns.
+
+GitHub reads `gh auth token` first, then `GITHUB_TOKEN`. Other providers start
+with their environment variable. The next fallback is macOS Keychain, Linux
+Secret Service (`secret-tool`), or Windows Credential Manager. The last fallback
+is `~/.year-wrapped/credentials.json` with owner-only permissions (0600 on POSIX,
+an account-only ACL on Windows).
+
+## Modes and local files
+
+- **Full** connects GitHub code and at least one tracker or docs source.
+- **Code-only** connects GitHub code.
+- **Tracker-only** connects tracker or docs sources. This includes docs-only use.
+- **Demo** uses synthetic data. The demo writes its summary beside the deck.
+
+A live run puts `summary.json` and the GitHub response cache under
+`~/.year-wrapped/<year>/`. The command prints the precise paths and a deletion
+command. `--no-cache` skips raw-response persistence. The deck and ASCII exports
+go to the working directory or `--output-dir`. Delete those exports separately
+if desired. The share card uses aggregate counts. Review a personal summary
+before pasting it into a chatbot and review any PNG before posting it.
+
+Live dates use the operating system's time zone by default, including daylight
+saving changes. An IANA timezone can be passed with `--timezone` if it is
+present in the system's zone database. `--chronotype` adds a private
+local-hour histogram. `--labels` includes visible repository and project
+labels. `--org LOGIN` in full mode queries accessible org membership and PRs,
+computes the viewer's percentile in memory, and retains only that percentile.
+Exports contain no credentials.
+
+GitHub search uses weekly windows and four workers. An open result expires
+within 12 hours and is refreshed when its window closes. A closed window
+stays fresh until 14 days after close. Historical windows first fetched after
+that interval get a 14-day refresh cycle. Collection stops requesting new
+pages when its time budget is exhausted. Provider size, throttling, token
+visibility and indexing can limit coverage.

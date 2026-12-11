@@ -1,0 +1,416 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light">
+<title>Year in Diff</title>
+<style>
+  :root { color-scheme: light; font-family: system-ui, sans-serif; color: #22223b; background: #e8e9f5; }
+  * { box-sizing: border-box; }
+  body { margin: 0; min-height: 100vh; }
+  .shell { width: min(100% - 40px, 1000px); margin: auto; }
+  header { display: flex; align-items: center; gap: .8rem; justify-content: space-between; padding: 22px 0;
+    border-bottom: 1px solid #b2b2ca; }
+  .brand { font-size: 1.15rem; font-weight: 800; letter-spacing: -.035em; }
+  .brand::before { content: "+ / −"; display: inline-block; color: #3022a4; margin-right: .7rem;
+    font: 700 .95rem ui-monospace, monospace; }
+  #source { font-size: .8rem; color: #4f4d72; }
+  main { display: grid; grid-template-columns: minmax(0, 540px) minmax(14rem, 1fr);
+    gap: clamp(22px, 6vw, 90px); padding-block: 26px; align-items: start; }
+  .frame { min-width: 0; width: 100%; }
+  #stage { aspect-ratio: 4 / 5; inline-size: 100%; background: #242044; box-shadow: 8px 8px 0 #cacbe1; }
+  #stage > svg { display: block; inline-size: 100%; height: auto; }
+  aside { display: grid; gap: 14px; padding-block: 12px; }
+  .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .counter { font: 650 .95rem ui-monospace, monospace; margin-inline: .33rem; min-width: 4.3rem; text-align: center; }
+  button { appearance: none; border: 1px solid #676585; background: transparent; color: #22223b;
+    padding: .6rem .85rem; min-height: 42px; font: inherit; font-size: .88rem; font-weight: 660;
+    border-radius: 4px; cursor: pointer; }
+  button:hover { background: #d4d4ed; }
+  button.primary { background: #2c235d; color: white; border-color: #2c235d; }
+  button.primary:hover { background: #49379a; }
+  button:focus-visible { outline: 3px solid #4e35f0; outline-offset: 3px; }
+  button:disabled { opacity: .44; cursor: default; }
+  button[aria-pressed="true"] { background: #cfc5fe; }
+  #status { margin: 0; font-size: .85rem; min-height: 1.4rem; color: #464260; }
+  #progress { background: #bdbed9; height: 4px; width: min(100%, 260px); overflow: hidden; }
+  #progress span { display: block; height: 100%; background: #4d35f1; }
+  #quiz { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; border: 0;
+    padding: 0; margin: 0; min-width: 0; }
+  #quiz legend { margin-bottom: 7px; font-size: .84rem; font-weight: 650; }
+  #quiz[hidden], [hidden] { display: none; }
+  .key-help { font-size: .8rem; color: #4f4d72; margin-top: 2px; }
+  @media (max-width: 660px) {
+    .shell { width: calc(100% - 28px); }
+    header { padding: 14px 0; }
+    main { display: flex; flex-direction: column; gap: 14px; padding-block: 14px; }
+    #stage { box-shadow: 4px 4px 0 #cacbe1; }
+    aside { width: 100%; padding: 4px 0 12px; gap: 9px; }
+    .key-help { display: none; }
+  }
+</style>
+</head>
+<body>
+<div class="shell">
+  <header><span class="brand">Year in Diff</span><span id="source"></span></header>
+  <main>
+    <div class="frame"><div id="stage"></div></div>
+    <aside aria-label="Deck controls">
+      <div class="row">
+        <button id="prev" aria-label="Previous card">←</button>
+        <output id="counter" class="counter" aria-live="polite"></output>
+        <button id="next" aria-label="Next card">→</button>
+      </div>
+      <div id="progress" aria-hidden="true"><span></span></div>
+      <fieldset id="quiz" aria-label="Quiz answers" hidden><legend>Choose an answer</legend></fieldset>
+      <div class="row">
+        <button id="autoplay" aria-pressed="false">Autoplay</button>
+        <button id="share" hidden>Share card</button>
+      </div>
+      <div class="row">
+        <button id="copy">Copy PNG</button>
+        <button id="download" class="primary">Download PNG</button>
+      </div>
+      <p id="status" role="status"></p>
+      <div class="key-help">Use ← and → to move through the deck.</div>
+    </aside>
+  </main>
+</div>
+<script id="deck-data" type="application/json">@@DATA@@</script>
+<script>
+"use strict";
+const deck = JSON.parse(document.querySelector("#deck-data").textContent);
+const NS = "http://www.w3.org/2000/svg";
+const W = 1080, H = 1350;
+const INK = "#fff8f1";
+const themes = [
+  ["#241267", "#5743e2", "#f0b8ff"], ["#5c152a", "#c34756", "#ffca80"],
+  ["#103f46", "#18716b", "#aff4cd"], ["#3e1b53", "#8d408d", "#ffd5b6"],
+  ["#242351", "#3765ba", "#dad2ff"], ["#512d1b", "#a15127", "#ffe17e"]
+];
+const motifs = ["stair", "tape", "orbit", "ledger", "squares", "sparks", "punch", "sweep",
+  "traces", "bleachers", "rosette", "combs", "fold", "planes", "wave", "shingles", "scan",
+  "stacks", "patch", "diamond", "cable", "truss", "heads", "twin", "brackets", "signal",
+  "wickets", "sunbeam", "dashes", "tiles", "slalom", "ladder", "switchback", "halftone", "crossing", "journals"];
+const $ = id => document.getElementById(id);
+const stage = $("stage");
+const quiz = $("quiz");
+const answers = new Map();
+const sharesAt = deck.cards.findIndex(card => card.layout === "share");
+let index = 0;
+let autoplay = false;
+let timer = null;
+
+function svg(parent, tag, attrs = {}) {
+  const node = document.createElementNS(NS, tag);
+  for (const [key, value] of Object.entries(attrs)) node.setAttribute(key, String(value));
+  parent.append(node);
+  return node;
+}
+
+function label(parent, value, x, y, width, size, opts = {}) {
+  if (value === "") return null;
+  const node = svg(parent, "text", {
+    x, y, "font-size": size, "font-weight": opts.weight || 600,
+    "font-family": opts.mono ? "monospace" : "system-ui, sans-serif",
+    fill: opts.fill || INK, "data-max-width": width, "data-min-x": x,
+    "text-anchor": "start"
+  });
+  node.textContent = value;
+  const measure = () => {
+    const box = node.getBBox();
+    return Math.max(node.getComputedTextLength(), box.width);
+  };
+  const measured = measure();
+  if (measured > width - 12) {
+    const resized = Math.floor(size * (width - 12) / measured);
+    node.setAttribute("font-size", String(Math.max(20, resized)));
+    if (measure() > width - 12) {
+      const letters = Array.from(String(value));
+      let low = 0, high = letters.length;
+      while (low < high) {
+        const end = Math.ceil((low + high) / 2);
+        node.textContent = letters.slice(0, end).join("") + "…";
+        if (measure() <= width - 12) low = end;
+        else high = end - 1;
+      }
+      node.textContent = letters.slice(0, low).join("") + "…";
+    }
+  }
+  const left = node.getBBox().x;
+  if (left < x) node.setAttribute("x", String(x + (x - left)));
+  return node;
+}
+
+function heading(parent, value, x, y, width, size, maxLines, opts = {}) {
+  if (!String(value).trim()) return y;
+  const words = String(value).trim().split(/\s+/);
+  const probe = svg(parent, "text", {"font-size": size, "font-weight": opts.weight || 750,
+    "font-family": "system-ui, sans-serif", visibility: "hidden"});
+  const lines = [];
+  let line = "";
+  while (words.length && lines.length + 1 < maxLines) {
+    const word = words.shift();
+    probe.textContent = [line, word].filter(Boolean).join(" ");
+    if (line && probe.getComputedTextLength() > width - 7) {
+      lines.push(line);
+      line = word;
+    } else {
+      line = probe.textContent;
+    }
+  }
+  lines.push([line, ...words].filter(Boolean).join(" "));
+  probe.remove();
+  lines.forEach((text, i) => label(parent, text, x, y + i * size * 1.12, width, size,
+                                    { ...opts, weight: opts.weight || 750 }));
+  return y + (lines.length - 1) * size * 1.12;
+}
+
+function motif(parent, code, accent) {
+  const g = svg(parent, "g", { transform: "translate(46 916)", opacity: ".51",
+    stroke: accent, "stroke-width": 3, fill: "none" });
+  const n = code % 8 + 3;
+  const step = 930 / n;
+  const angle = (code * 19 % 50) - 25;
+  const offset = (code * 11 % 40);
+  for (let i = 0; i < n + 1; i += 1) {
+    const x = 35 + step * i;
+    const y = 54 + ((i + code) * 37 % 88);
+    const scale = .75 + (i % 3) * .23;
+    const p = svg(g, "g", { transform: `translate(${x} ${y}) rotate(${angle}) scale(${scale})` });
+    const family = code % 16;
+    if (family === 0) svg(p, "path", {d: "M-47 80 H-18 V49 H18 V17 H49 V-18 H72"});
+    if (family === 1) svg(p, "rect", {x: -37, y: -offset, width: 66, height: 138, rx: 35});
+    if (family === 2) {
+      svg(p, "ellipse", {cx: 0, cy: 40, rx: 43 + offset, ry: 63});
+      svg(p, "circle", {cx: 7, cy: -13, r: 7, fill: accent});
+    }
+    if (family === 3) svg(p, "path", {d: "M-41 -20 H45 M-41 6 H32 M-41 32 H45 M-41 58 H21 M-41 84 H45"});
+    if (family === 4) svg(p, "path", {d: "M-37 -32 h74 v74 h-74 z m19 19 h74 v74 h-74 z m19 19 h74 v74 h-74 z"});
+    if (family === 5) svg(p, "path", {d: "M0 -33 L9 2 44 11 9 20 0 55 -9 20 -44 11 -9 2 Z", fill: accent});
+    if (family === 6) {
+      for (let j = 0; j < 4; j += 1) svg(p, "circle", {cx: 0, cy: 4 + 29 * j, r: 6 + j * 2, fill: accent});
+    }
+    if (family === 7) svg(p, "path", {d: "M-45 75 Q-55 -22 54 -16 M-26 93 Q-36 -4 73 2 M-7 111 Q-17 14 92 20"});
+    if (family === 8) svg(p, "path", {d: "M-48 78 H-24 L-7 37 H20 L41 -12 H75 M-48 103 H-14 L3 62 H30 L51 13 H75"});
+    if (family === 9) svg(p, "path", {d: "M-54 95 L-24 37 -6 78 14 27 37 69 56 0 81 95 Z"});
+    if (family === 10) {
+      for (let a = 0; a < 180; a += 30) svg(p, "ellipse", {rx: 15, ry: 51, transform: `rotate(${a})`});
+    }
+    if (family === 11) svg(p, "path", {d: "M-32 93 V-31 H63 M-12 63 V-11 H63 M8 37 V9 H63 M28 39 V29 H63"});
+    if (family === 12) svg(p, "path", {d: "M-45 70 L10 -31 69 70 10 107 Z M10 -31 V107 M-45 70 H69"});
+    if (family === 13) svg(p, "path", {d: "M-55 27 L4 -12 66 29 11 73 Z M-55 53 L11 96 66 53 M-55 79 L11 122 66 79"});
+    if (family === 14) svg(p, "path", {d: "M-52 22 C-30 -36 -8 -36 16 22 S63 80 85 22 M-52 58 C-30 0 -8 0 16 58 S63 116 85 58"});
+    if (family === 15) svg(p, "path", {d: "M-50 -16 H35 L59 14 35 44 H-50 L-26 14 Z M-26 44 L-50 74 H35 L59 44"});
+  }
+  if (code >= 16) {
+    svg(g, "path", {d: `M0 ${237 - offset} H990 M0 ${251 - offset} H990`, "stroke-dasharray": `${7 + code} 15`});
+  }
+}
+
+function background(root, card, base, color, accent) {
+  const defs = svg(root, "defs");
+  const gradient = svg(defs, "linearGradient", {id: "field", x1: 0, y1: 0, x2: 1, y2: 1});
+  svg(gradient, "stop", {offset: 0, "stop-color": base});
+  svg(gradient, "stop", {offset: 1, "stop-color": color});
+  svg(root, "rect", {width: W, height: H, fill: "url(#field)"});
+  svg(root, "rect", {x: 37, y: 37, width: 1006, height: 1276, fill: "none", stroke: accent,
+    "stroke-width": 2, opacity: ".65"});
+  svg(root, "path", {d: "M37 143 H1043 M37 907 H1043 M37 1207 H1043",
+    fill: "none", stroke: accent, opacity: ".63", "stroke-width": "2"});
+  motif(root, card.motif, accent);
+  label(root, "+ / −", 76, 110, 220, 40, {mono: true, fill: accent, weight: 800});
+  label(root, deck.mode === "demo" ? "Demo data" : "Year in Diff", 780, 109, 228, 31,
+        {mono: true, fill: accent});
+  label(root, card.private ? "Private card" : "Year in Diff", 76, 1272, 610, 31,
+        {mono: true, fill: accent});
+  const number = String(index + 1).padStart(2, "0");
+  label(root, card.layout === "share" ? String(deck.year) : number + " / " + deck.cards.length,
+        810, 1272, 196, 30, {mono: true, fill: accent});
+}
+
+function renderCard() {
+  const card = deck.cards[index];
+  const [base, color, accent] = themes[card.theme];
+  stage.replaceChildren();
+  const root = svg(stage, "svg", { xmlns: NS, viewBox: `0 0 ${W} ${H}`, width: W, height: H,
+    role: "img", "aria-label": card.title, "data-motif": motifs[card.motif], "data-theme": card.theme });
+  background(root, card, base, color, accent);
+  const X = 92, WIDTH = 896;
+  if (card.layout === "cover") {
+    label(root, String(deck.year), X, 381, WIDTH, 185, {weight: 820, fill: accent});
+    heading(root, card.id === "cover" ? "in Diff" : card.title, X, 570, WIDTH, 170, 1, {weight: 830});
+    heading(root, card.unit, X + 6, 692, WIDTH - 12, 47, 2, {weight: 560});
+    if (card.quip) heading(root, card.quip, X + 6, 807, WIDTH - 12, 32, 2);
+    return;
+  }
+
+  const headlineY = heading(root, card.title, X, 253, WIDTH, card.layout === "quiz" ? 78 : 91, 2,
+                            {weight: 810});
+  if (card.layout === "metric") {
+    const size = typeof card.value === "number" ? 236 : 133;
+    heading(root, typeof card.value === "number" ? String(card.value) : card.value,
+            X, 605, WIDTH, size, typeof card.value === "number" ? 1 : 2,
+            {fill: accent, weight: 820});
+    heading(root, card.unit, X + 6, 804, WIDTH - 12, 35, 2, {weight: 540});
+  }
+  if (card.layout === "hist") {
+    const step = WIDTH / Math.max(card.bins.length, 1);
+    const ceiling = Math.max(1, ...card.bins);
+    svg(root, "path", {d: `M${X} 711 H${X + WIDTH}`, stroke: accent, opacity: ".8", "stroke-width": 2});
+    card.bins.forEach((value, i) => {
+      const size = value / ceiling * 290;
+      svg(root, "rect", {x: X + i * step + 3, y: 710 - size, width: Math.max(1, step - 6),
+        height: Math.max(2, size), fill: accent, opacity: value ? ".95" : ".4"});
+    });
+    const hour = card.bins.length === 24;
+    if (card.bins.length === 12 || hour) {
+      label(root, hour ? "00:00" : "JAN", X, 762, 147, 26, {mono:true});
+      label(root, hour ? "12:00" : "JUL", 500, 762, 147, 26, {mono:true});
+      label(root, hour ? "23:00" : "DEC", 856, 762, 131, 26, {mono:true});
+    }
+    heading(root, card.unit, X, 833, WIDTH, 31, 2);
+  }
+  if (["bars", "list", "share"].includes(card.layout)) {
+    const isBars = card.layout === "bars";
+    const ceiling = Math.max(1, ...card.items.map(item => Number(item[1]) || 0));
+    const step = Math.min(104, 410 / Math.max(1, card.items.length));
+    const top = Math.max(397, headlineY + 61);
+    card.items.forEach(([name, value], i) => {
+      const y = top + step * i;
+      label(root, name, X, y, 540, 33, {weight: 670});
+      label(root, value, 650, y, 337, 34, {mono: true, fill: accent, weight: 760});
+      if (isBars) {
+        const width = WIDTH * Math.min(1, Number(value) / ceiling);
+        svg(root, "rect", {x: X, y: y + 13, width: WIDTH, height: 6, fill: accent, opacity: ".25"});
+        if (width > 0) svg(root, "rect", {x: X, y: y + 13, width, height: 6, fill: accent});
+      } else {
+        svg(root, "path", {d: `M${X} ${y + 19} H${X + WIDTH}`, stroke: accent, opacity: ".4"});
+      }
+    });
+    if (card.unit) heading(root, card.unit, X, 864, WIDTH, 30, 1);
+  }
+  if (card.layout === "quiz") {
+    card.options.forEach((option, i) => {
+      const y = 490 + i * 101;
+      const revealed = answers.has(index) && i === card.answer;
+      svg(root, "rect", {x: X, y: y - 52, width: WIDTH, height: 78, fill: accent,
+        "fill-opacity": revealed ? ".27" : ".08", stroke: accent, "stroke-opacity": ".6"});
+      label(root, String.fromCharCode(65 + i) + "  /  " + option, X + 22, y, WIDTH - 44, 40,
+            {fill: revealed ? accent : INK});
+    });
+  }
+  if (card.layout === "poem") {
+    card.lines.forEach((line, i) => label(root, line, X, 485 + i * 111, WIDTH, 56,
+                                         {fill: i === 1 ? accent : INK, weight: 670}));
+  }
+  if (card.quip) {
+    svg(root, "rect", {x: 67, y: 1047, width: 946, height: 137, fill: base, opacity: ".91"});
+    heading(root, card.quip, X + 3, 1108, WIDTH - 6, 39, 2, {weight: 690});
+  }
+}
+
+function schedule() {
+  clearTimeout(timer);
+  const waiting = deck.cards[index].layout === "quiz" && !answers.has(index);
+  if (autoplay && !waiting) timer = setTimeout(() => show((index + 1) % deck.cards.length), 8000);
+}
+
+function show(to, keepStatus = false) {
+  index = Math.max(0, Math.min(to, deck.cards.length - 1));
+  const card = deck.cards[index];
+  renderCard();
+  $("counter").value = `${index + 1} / ${deck.cards.length}`;
+  $("counter").dataset.total = deck.cards.length;
+  $("prev").disabled = index === 0;
+  $("next").disabled = index === deck.cards.length - 1;
+  $("progress").firstElementChild.style.width = (index + 1) / deck.cards.length * 100 + "%";
+  quiz.hidden = card.layout !== "quiz";
+  [...quiz.querySelectorAll("button")].forEach(button => button.remove());
+  if (!quiz.hidden) {
+    card.options.forEach((option, choice) => {
+      const button = document.createElement("button");
+      button.textContent = String(option);
+      button.disabled = answers.has(index);
+      quiz.append(button);
+      button.addEventListener("click", () => {
+        answers.set(index, choice);
+        $("status").textContent = choice === card.answer ? "Correct." : "The answer is " + card.options[card.answer] + ".";
+        show(index, true);
+      });
+    });
+  }
+  if (!keepStatus) $("status").textContent = "";
+  schedule();
+}
+
+function asPng() {
+  return new Promise((resolve, reject) => {
+    const svgText = new XMLSerializer().serializeToString(stage.firstElementChild);
+    const url = URL.createObjectURL(new Blob([svgText], {type: "image/svg+xml;charset=utf-8"}));
+    const image = new Image();
+    image.onload = () => {
+      URL.revokeObjectURL(url);
+      const canvas = document.createElement("canvas");
+      canvas.width = W;
+      canvas.height = H;
+      try {
+        canvas.getContext("2d").drawImage(image, 0, 0, W, H);
+        canvas.toBlob(blob => blob ? resolve(blob) : reject(new Error("PNG unavailable")), "image/png");
+      } catch (error) {
+        reject(error);
+      }
+    };
+    image.onerror = () => {
+      URL.revokeObjectURL(url);
+      reject(new Error("Card image unavailable"));
+    };
+    image.src = url;
+  });
+}
+
+$("download").addEventListener("click", async () => {
+  const filename = `year-in-diff-${deck.year}-${deck.cards[index].id}.png`;
+  try {
+    const link = document.createElement("a");
+    link.download = filename;
+    link.href = URL.createObjectURL(await asPng());
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 30000);
+    $("status").textContent = "Downloaded " + filename + ".";
+  } catch {
+    $("status").textContent = "PNG export failed. Try opening the deck in Chromium, Firefox, or Safari.";
+  }
+});
+$("copy").addEventListener("click", async () => {
+  try {
+    if (!navigator.clipboard || typeof ClipboardItem !== "function") throw new Error("Clipboard unavailable");
+    await navigator.clipboard.write([new ClipboardItem({"image/png": asPng()})]);
+    $("status").textContent = "PNG copied.";
+  } catch {
+    $("status").textContent = "Clipboard access is unavailable. Use Download PNG.";
+  }
+});
+$("prev").addEventListener("click", () => show(index - 1));
+$("next").addEventListener("click", () => show(index + 1));
+$("share").hidden = sharesAt < 0;
+$("share").addEventListener("click", () => show(sharesAt));
+$("autoplay").addEventListener("click", () => {
+  autoplay = !autoplay;
+  $("autoplay").setAttribute("aria-pressed", String(autoplay));
+  $("autoplay").textContent = autoplay ? "Pause autoplay" : "Autoplay";
+  schedule();
+});
+document.addEventListener("keydown", event => {
+  if (event.altKey || event.metaKey || event.ctrlKey || event.repeat) return;
+  if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
+    event.preventDefault();
+    show(index + (event.key === "ArrowLeft" ? -1 : 1));
+  }
+});
+$("source").textContent = deck.mode === "demo" ? "Demo edition" : `${deck.year} edition`;
+show(0);
+</script>
+</body>
+</html>

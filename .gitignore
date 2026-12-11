@@ -1,0 +1,9 @@
+__pycache__/
+*.py[cod]
+node_modules/
+.env
+.playwright-cli/
+output/
+year-in-diff-*.html
+year-in-diff-*.txt
+year-in-diff-*-summary.json
