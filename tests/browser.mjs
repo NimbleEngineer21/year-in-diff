@@ -46,7 +46,10 @@ try {
       lastTheme = details.theme;
       const waiting = page.waitForEvent("download");
       await page.getByRole("button", { name: "Download PNG" }).click();
-      const download = await waiting;
+      const download = await waiting.catch(async error => {
+        const status = await page.locator("#status").textContent();
+        throw new Error(`Download did not complete for ${name}/${index}. ${status}`, { cause: error });
+      });
       assert.equal(await download.failure(), null);
       const png = await readFile(await download.path());
       assert.ok(png.length >= 5000, `PNG too small in ${name}/${index}`);

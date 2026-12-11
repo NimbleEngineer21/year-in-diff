@@ -60,6 +60,18 @@ def commit_type(row):
     return match[1].lower() if match else "other"
 
 
+def share_highlights(stats):
+    # Give each available source category room before filling gaps.
+    fields = {"prs": "PRs opened", "merges": "PRs merged", "reviews_given": "Reviews given",
+              "commits": "Commits", "tickets_done": "Tickets done", "pages": "Pages",
+              "repositories": "Repositories", "reviews_received": "Reviews received",
+              "tickets": "Tickets opened", "active_days": "Active days"}
+    priority = ("prs", "reviews_given", "commits", "tickets_done", "pages",
+                "merges", "repositories", "reviews_received", "tickets", "active_days")
+    selected = [key for key in priority if stats.get(key, 0) > 0][:5]
+    return [(name, stats[key]) for key, name in fields.items() if key in selected]
+
+
 def analyze(records, year, identities, tz=None, *, chronotype=False, labels=False, org_percentile=None,
             mode="code-only"):
     start, end = year_bounds(year, tz)
@@ -96,7 +108,7 @@ def analyze(records, year, identities, tz=None, *, chronotype=False, labels=Fals
     seen_events = {kind: bool(items) for kind, items in current.items()}
     stats = {"prs": len(prs), "merges": len(merged), "reviews_given": len(given),
              "reviews_received": len(received), "commits": len(commits), "tickets": len(tickets),
-             "tickets_done": len(completed), "pages": len(docs)}
+             "tickets_done": len(completed), "pages": len(docs), "repositories": len(repo_counts)}
     cards = []
 
     def card(id, title, layout, **fields):
@@ -206,6 +218,7 @@ def analyze(records, year, identities, tz=None, *, chronotype=False, labels=Fals
         card("peak_month", "Peak season", "metric", value=MONTHS[month - 1],
              unit=f"{peak:,} recorded contributions")
         days = Counter(row.at.astimezone(tz).date() for row in work)
+        stats["active_days"] = len(days)
         metric("active_days", "Days on the record", len(days), "Days with recorded work")
         streak = run = 0
         previous_day = None
@@ -235,13 +248,7 @@ def analyze(records, year, identities, tz=None, *, chronotype=False, labels=Fals
                  options=options, answer=options.index(answer))
         card("haiku", "A year in three lines", "poem",
              lines=["Blue light on the keys", "Small changes find their places", "Morning starts again"])
-        share = [("PRs opened", len(prs)), ("Reviews given", len(given)),
-                 ("Commits", len(commits)), ("Tickets done", len(completed)), ("Pages", len(docs))]
-        if not any(count for _, count in share):
-            share = [("PRs merged", len(merged)), ("Reviews received", len(received)),
-                     ("Tickets opened", len(tickets))]
-        card("share", f"{year} in Diff", "share",
-             items=[(label, count) for label, count in share if count])
+        card("share", f"{year} in Diff", "share", items=share_highlights(stats))
     else:
         card("empty", "A quiet year in the data", "cover", unit="No self activity in the connected sources")
 

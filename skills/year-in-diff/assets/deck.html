@@ -98,6 +98,7 @@ const deck = JSON.parse(document.querySelector("#deck-data").textContent);
 const NS = "http://www.w3.org/2000/svg";
 const W = 1080, H = 1350;
 const INK = "#fff8f1";
+const decimal = new Intl.NumberFormat("en-US");
 const themes = [
   ["#241267", "#5743e2", "#f0b8ff"], ["#5c152a", "#c34756", "#ffca80"],
   ["#103f46", "#18716b", "#aff4cd"], ["#3e1b53", "#8d408d", "#ffd5b6"],
@@ -227,6 +228,8 @@ function motif(parent, code, accent) {
 
 function background(root, card, base, color, accent) {
   const defs = svg(root, "defs");
+  const motifClip = svg(defs, "clipPath", {id: "motif-band"});
+  svg(motifClip, "rect", {x: 38, y: 909, width: 1004, height: 297});
   const gradient = svg(defs, "linearGradient", {id: "field", x1: 0, y1: 0, x2: 1, y2: 1});
   svg(gradient, "stop", {offset: 0, "stop-color": base});
   svg(gradient, "stop", {offset: 1, "stop-color": color});
@@ -235,7 +238,7 @@ function background(root, card, base, color, accent) {
     "stroke-width": 2, opacity: ".65"});
   svg(root, "path", {d: "M37 143 H1043 M37 907 H1043 M37 1207 H1043",
     fill: "none", stroke: accent, opacity: ".63", "stroke-width": "2"});
-  motif(root, card.motif, accent);
+  motif(svg(root, "g", {"clip-path": "url(#motif-band)"}), card.motif, accent);
   label(root, "+ / −", 76, 110, 220, 40, {mono: true, fill: accent, weight: 800});
   label(root, deck.mode === "demo" ? "Demo data" : "Year in Diff", 780, 109, 228, 31,
         {mono: true, fill: accent});
@@ -266,7 +269,7 @@ function renderCard() {
                             {weight: 810});
   if (card.layout === "metric") {
     const size = typeof card.value === "number" ? 236 : 133;
-    heading(root, typeof card.value === "number" ? String(card.value) : card.value,
+    heading(root, typeof card.value === "number" ? decimal.format(card.value) : card.value,
             X, 605, WIDTH, size, typeof card.value === "number" ? 1 : 2,
             {fill: accent, weight: 820});
     heading(root, card.unit, X + 6, 804, WIDTH - 12, 35, 2, {weight: 540});
@@ -290,13 +293,15 @@ function renderCard() {
   }
   if (["bars", "list", "share"].includes(card.layout)) {
     const isBars = card.layout === "bars";
+    const isShare = card.layout === "share";
     const ceiling = Math.max(1, ...card.items.map(item => Number(item[1]) || 0));
     const step = Math.min(104, 410 / Math.max(1, card.items.length));
     const top = Math.max(397, headlineY + 61);
     card.items.forEach(([name, value], i) => {
       const y = top + step * i;
-      label(root, name, X, y, 540, 33, {weight: 670});
-      label(root, value, 650, y, 337, 34, {mono: true, fill: accent, weight: 760});
+      label(root, name, X, y, 540, isShare ? 38 : 33, {weight: 670});
+      label(root, typeof value === "number" ? decimal.format(value) : value,
+            650, y, 337, isShare ? 45 : 34, {mono: true, fill: accent, weight: 760});
       if (isBars) {
         const width = WIDTH * Math.min(1, Number(value) / ceiling);
         svg(root, "rect", {x: X, y: y + 13, width: WIDTH, height: 6, fill: accent, opacity: ".25"});

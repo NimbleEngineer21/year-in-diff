@@ -127,6 +127,15 @@ class Math(unittest.TestCase):
         self.assertEqual(cards["top_repos"]["items"], [("Repository A", 1), ("Repository B", 1)])
         self.assertEqual(cards["percentile"]["value"], "75th")
 
+    def test_code_only_share_uses_available_aggregate_highlights(self):
+        at = stamp("2026-05-03T01:00:00Z")
+        rows = [self.row("pr", "merged", "2026-05-03T01:00:00Z", done=at),
+                self.row("commit", "commit", "2026-05-03T02:00:00Z")]
+        summary = analyze(rows, 2026, {"github": "me"}, tz=timezone.utc)
+        share = next(card for card in summary["cards"] if card["id"] == "share")
+        self.assertEqual(dict(share["items"]), {"PRs opened": 1, "PRs merged": 1, "Commits": 1,
+                                               "Repositories": 1, "Active days": 1})
+
     def test_default_share_has_no_private_label_or_chronotype(self):
         row = self.row("commit", "c", "2026-02-01T02:00:00Z", group="company/secret")
         result = analyze([row], 2026, {"github": "me"}, tz=timezone.utc, chronotype=True,
