@@ -17,12 +17,14 @@ Play it in your browser, revisit it in your terminal, or share a portrait PNG.
 
 ## Try the demo
 
-From a checkout, run the demo with Python 3.9 or later. On Windows, use
-`py -3` in place of `python3`.
+Download the bundle for your operating system from [GitHub Releases](https://github.com/NimbleEngineer21/year-in-diff/releases),
+extract it, and put its executable on your PATH. Run `year-in-diff.exe` on Windows.
 
 ```sh
-python3 skills/year-in-diff/scripts/recap.py --demo
+year-in-diff demo
 ```
+
+To build a development checkout, run `go -C skills/year-in-diff build -o ../../year-in-diff .`.
 
 Open the HTML path it prints. Use the arrows to step through the cards or
 select **Autoplay**. Choose **Share card** to jump to the portrait recap,
@@ -35,7 +37,8 @@ offline and every card exports at 1080 × 1350.
 
 The commands below use a recent [GitHub CLI with `gh skill`](https://cli.github.com/manual/gh_skill_install).
 Each installs the same [Agent Skills package](skills/year-in-diff/SKILL.md).
-Use the command for the agent you run.
+Use the command for your agent and put the release executable on your PATH.
+Each platform bundle also contains the complete skill for local installation.
 
 <details open>
 <summary><strong>Codex and ChatGPT desktop</strong></summary>
@@ -101,7 +104,7 @@ Ask OpenCode to load `year-in-diff` and show the demo. [OpenCode skill setup](ht
 
 ### ChatGPT or Claude chat
 
-Run the scripts locally and use the [copy-paste prompt](examples/chatbot-prompt.md)
+Run the executable locally and use the [copy-paste prompt](examples/chatbot-prompt.md)
 with your `summary.json`. This works in an ordinary chat and keeps your
 provider credentials on your machine. Python’s standard library powers the
 skill on macOS, Linux, and Windows.
@@ -113,9 +116,9 @@ of this repository. It contains the same skill as the commands above.
 git archive --format=zip --output=year-in-diff.zip HEAD:skills
 ```
 
-Upload it through your chat app's Skills or Plugins settings. Ask for the
-synthetic demo, or run live collection locally and give the chat only your
-reviewed summary. [ChatGPT workspace skills](https://help.openai.com/en/articles/20001066-skills-in-chatgpt) · [Claude custom skills](https://support.claude.com/en/articles/12512180-use-skills-in-claude).
+Upload it through your chat app's Skills or Plugins settings. Run the executable
+locally and give the chat only your reviewed summary. The demo provides an
+auth-free summary for testing the chat workflow. [ChatGPT workspace skills](https://help.openai.com/en/articles/20001066-skills-in-chatgpt) · [Claude custom skills](https://support.claude.com/en/articles/12512180-use-skills-in-claude).
 
 ## Make it yours
 
@@ -125,8 +128,8 @@ can supply GitHub credentials. See [source setup](skills/year-in-diff/references
 for the other providers.
 
 ```sh
-python3 skills/year-in-diff/scripts/preflight.py
-python3 skills/year-in-diff/scripts/recap.py --live --year 2026
+year-in-diff preflight
+year-in-diff live --year 2026
 ```
 
 The deck adapts to the data it finds. Browse the [card catalog](skills/year-in-diff/references/cards.md)
@@ -145,7 +148,7 @@ Your recap uses activity attributed to your accounts. Repository labels are
 masked by default. Commit-hour patterns and your organization PR percentile
 are opt-in. Your share card contains aggregate counts.
 
-The scripts print where the summary and raw response cache are stored, along
+The executable prints where the summary and raw response cache are stored, along
 with a deletion command. Use `--no-cache` to skip raw response storage.
 [Storage and privacy details](skills/year-in-diff/references/setup.md#modes-and-local-files).
 

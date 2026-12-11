@@ -1,0 +1,61 @@
+name: Release binaries
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: skills/year-in-diff/go.mod
+          cache: false
+      - run: go -C skills/year-in-diff test ./...
+      - name: Build and package per-platform skill bundles
+        run: |
+          set -euo pipefail
+          source_dir="$GITHUB_WORKSPACE/skills/year-in-diff"
+          dist="$GITHUB_WORKSPACE/dist"
+          mkdir -p "$dist"
+          for os in darwin linux windows; do
+            for arch in amd64 arm64; do
+              stage="$(mktemp -d)"
+              skill="$stage/year-in-diff"
+              mkdir -p "$skill/bin"
+              cp "$source_dir/SKILL.md" "$source_dir/LICENSE" "$skill/"
+              cp -R "$source_dir/references" "$skill/"
+              executable=year-in-diff
+              if [[ "$os" == windows ]]; then executable=year-in-diff.exe; fi
+              CGO_ENABLED=0 GOOS="$os" GOARCH="$arch" go -C "$source_dir" build \
+                -trimpath -ldflags "-s -w -X main.version=$GITHUB_REF_NAME" -o "$skill/bin/$executable" .
+              (cd "$stage" && zip -qr "$dist/year-in-diff_${os}_${arch}.zip" year-in-diff)
+            done
+          done
+          (cd "$dist" && sha256sum ./*.zip > SHA256SUMS)
+      - uses: actions/upload-artifact@v7
+        with:
+          name: release-bundles
+          path: dist/
+          if-no-files-found: error
+
+  publish:
+    needs: package
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: release-bundles
+          path: dist
+      - run: gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes dist/*
+        env:
+          GH_TOKEN: ${{ github.token }}

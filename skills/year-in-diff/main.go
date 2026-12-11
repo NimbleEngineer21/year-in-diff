@@ -29,9 +29,15 @@ func run(args []string, input io.Reader, output io.Writer) error {
 	}
 	switch args[0] {
 	case "-h", "--help", "help":
-		fmt.Fprintln(output, "Usage: year-in-diff [demo | render SUMMARY | play SUMMARY | version]")
+		fmt.Fprintln(output, "Usage: year-in-diff [demo | preflight | live | login PROVIDER | render SUMMARY | play SUMMARY | version]")
 	case "version", "--version":
 		fmt.Fprintln(output, version)
+	case "preflight":
+		return preflight(args[1:], output)
+	case "live":
+		return live(args[1:], output)
+	case "login":
+		return login(args[1:], output)
 	case "demo":
 		f := flag.NewFlagSet("demo", flag.ContinueOnError)
 		year := f.Int("year", time.Now().Year(), "Year to demonstrate")

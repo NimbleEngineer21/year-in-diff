@@ -1,7 +1,7 @@
 # Chatbot fallback
 
-Run `python3 skills/year-in-diff/scripts/recap.py --demo --summary-only` or
-`python3 skills/year-in-diff/scripts/recap.py --live --summary-only`. The command
+Run `year-in-diff demo --summary-only` or
+`year-in-diff live --summary-only`. The command
 prints the summary path. Review the summary before pasting it into a chatbot.
 
 Copy this prompt, then paste the JSON below it.
@@ -16,5 +16,5 @@ Copy this prompt, then paste the JSON below it.
 Save the response to `selection.json` and render it locally.
 
 ```sh
-python3 skills/year-in-diff/scripts/render.py path/to/summary.json --selection selection.json --output my-year.html
+year-in-diff render path/to/summary.json --selection selection.json --output my-year.html
 ```

@@ -1,7 +1,6 @@
 # Source setup
 
-Use Python 3.9+ and the providers' read permissions. Demo mode works offline.
-On Windows, use `py -3` in place of `python3`.
+Use the executable for your platform and the providers’ read permissions. Demo mode works offline.
 
 | Provider | Credentials and scope |
 | --- | --- |
@@ -13,7 +12,7 @@ On Windows, use `py -3` in place of `python3`.
 | Notion | `NOTION_TOKEN` from a connection with read access to the pages you want covered, or a personal access token. Workspace-owned connections also require `YID_NOTION_USER_ID` set to your own human user ID. Counts created or most-recently-edited pages visible to the token. |
 
 Create a token in the provider UI. Copy it and run, for example,
-`python3 scripts/login.py linear`. The script checks the token shape, makes one
+`year-in-diff login linear`. The script checks the token shape, makes one
 identity API call, writes the validated token, then clears it from the clipboard
 if it is still there. On Linux, clipboard login uses wl-clipboard, xclip, or
 xsel when available. Environment credentials also work on headless machines
@@ -40,8 +39,7 @@ if desired. The share card uses aggregate counts. Review a personal summary
 before pasting it into a chatbot and review any PNG before posting it.
 
 Live dates use the operating system's time zone by default, including daylight
-saving changes. An IANA timezone can be passed with `--timezone` if it is
-present in the system's zone database. `--chronotype` adds a private
+saving changes. Pass an IANA timezone with `--timezone`. The executable includes the timezone database. `--chronotype` adds a private
 local-hour histogram. `--labels` includes visible repository and project
 labels. `--org LOGIN` in full mode queries accessible org membership and PRs,
 computes the viewer's percentile in memory, and retains only that percentile.
