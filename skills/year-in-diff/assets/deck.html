@@ -83,9 +83,10 @@
   .counter { min-width: 3.4rem; text-align: center; font: 550 .79rem ui-monospace, monospace; color: var(--muted); }
   .exports { justify-content: flex-end; margin-top: 8px; }
   #sharing { display: grid; justify-items: end; gap: 7px; margin-top: 13px; text-align: end; }
-  #sharing p, #status { margin: 0; font-size: .8rem; color: var(--muted); }
+  .control-footer { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 12px; margin-top: 8px; }
+  #sharing p, .control-footer p { margin: 0; font-size: .8rem; color: var(--muted); }
   #sharing a { color: var(--ink); font-size: .85rem; padding: 4px; text-underline-offset: .18em; }
-  #status { margin-top: 8px; min-height: 1.3rem; text-align: end; }
+  .control-footer #status { min-height: 1.3rem; margin-inline-start: auto; text-align: end; }
   [hidden] { display: none !important; }
   @media (max-width: 365px) {
     .shell { width: calc(100% - 24px); }
@@ -105,9 +106,9 @@
   <div id="deck-controls" hidden>
     <nav class="controls" aria-label="Deck controls">
       <div class="row paging">
-        <button id="prev" aria-label="Previous card">←</button>
+        <button id="prev" aria-label="Previous card" aria-keyshortcuts="ArrowLeft">←</button>
         <output id="counter" class="counter" aria-live="polite"></output>
-        <button id="next" aria-label="Next card">→</button>
+        <button id="next" aria-label="Next card" aria-keyshortcuts="ArrowRight">→</button>
       </div>
       <div class="row">
         <button id="autoplay" aria-pressed="false">Autoplay</button>
@@ -127,7 +128,10 @@
         <a href="https://www.instagram.com/" target="_blank" rel="noopener noreferrer">Instagram</a>
       </div>
     </div>
-    <p id="status" role="status"></p>
+    <div class="control-footer">
+      <p>Use ← and → to move.</p>
+      <p id="status" role="status"></p>
+    </div>
   </div>
 </main>
 <script id="deck-data" type="application/json">@@DATA@@</script>
@@ -422,7 +426,14 @@ function renderCard() {
         stroke: incorrect ? "#ffa6aa" : accent, "stroke-opacity": correct || incorrect ? 1 : ".6", "stroke-width": 2});
       label(panel, String.fromCharCode(65 + i), X + 40, y + 62, 46, 31, {fill: correct ? ink : accent, mono: true});
       label(panel, option, X + 110, y + 63, WIDTH - 222, 44, {fill: ink});
-      label(panel, correct ? "✓" : incorrect ? "×" : "", X + WIDTH - 94, y + 63, 48, 40, {fill: ink});
+      if (correct || incorrect) {
+        svg(panel, "path", {
+          d: correct ? "M0 14 l11 11 21 -23" : "M4 4 l24 24 M28 4 l-24 24",
+          transform: `translate(${X + WIDTH - 88} ${y + 32})`,
+          fill: "none", stroke: ink, "stroke-width": 5, "stroke-linecap": "round", "stroke-linejoin": "round",
+          "data-mark": correct ? "correct" : "incorrect"
+        });
+      }
     });
   }
   if (card.layout === "poem") {
@@ -586,7 +597,7 @@ $("next").addEventListener("click", () => show(index + 1));
 stage.addEventListener("click", event => {
   if (!stage.hasAttribute("data-navigable")) return;
   const {left, width} = stage.getBoundingClientRect();
-  show(index + (event.clientX - left < width * .35 ? -1 : 1));
+  show(index + (event.clientX - left < width * .25 ? -1 : 1));
 });
 $("share").hidden = sharesAt < 0;
 $("share").addEventListener("click", () => show(sharesAt));

@@ -83,7 +83,10 @@ try {
   await page.goto(pathToFileURL(path.join(folder, "demo.html")).href);
   const stage = page.locator("#stage");
   const cover = await stage.boundingBox();
-  await stage.click({ position: { x: cover.width * .75, y: cover.height * .5 } });
+  assert.ok(await page.getByText("Use ← and → to move.", { exact: true }).isVisible());
+  assert.equal(await page.getByRole("button", { name: "Previous card" }).getAttribute("aria-keyshortcuts"), "ArrowLeft");
+  assert.equal(await page.getByRole("button", { name: "Next card" }).getAttribute("aria-keyshortcuts"), "ArrowRight");
+  await stage.click({ position: { x: cover.width * .30, y: cover.height * .5 } });
   assert.match(await page.locator("#counter").textContent(), /^2 \/ /);
   assert.equal(await page.locator("#progress .seen").count(), 1);
   await stage.click({ position: { x: cover.width * .2, y: cover.height * .5 } });
@@ -104,12 +107,16 @@ try {
   await page.getByRole("button", { name: "Autoplay" }).click();
   await page.clock.fastForward(18000);
   assert.ok(await quiz.isVisible(), "Autoplay should wait on an unanswered quiz");
-  await quiz.getByRole("button").last().focus();
+  const quizCard = await page.locator("#deck-data").evaluate(node =>
+    JSON.parse(node.textContent).cards.find(card => card.layout === "quiz"));
+  await quiz.getByRole("button").nth((quizCard.answer + 1) % quizCard.options.length).focus();
   await page.keyboard.press("Enter");
-  assert.ok(await page.locator("#status").textContent());
+  assert.equal(await page.locator("#status").textContent(), `The answer is ${quizCard.options[quizCard.answer]}.`);
   assert.equal(await quiz.locator("button:focus").count(), 1, "Answering should keep focus on the choice");
   assert.equal(await quiz.getByRole("button", { name: /correct answer/ }).count(), 1);
-  assert.equal(await stage.locator("[data-quiz-art]").getByText("✓", { exact: true }).count(), 1);
+  const art = stage.locator("[data-quiz-art]");
+  assert.equal(await art.locator('path[data-mark="correct"]').count(), 1);
+  assert.equal(await art.locator('path[data-mark="incorrect"]').count(), 1);
   await page.clock.runFor(8500);
   assert.ok(!(await quiz.isVisible()), "Autoplay should continue after a quiz answer");
   assert.ok(await page.getByRole("button", { name: "Download PNG" }).isVisible());
