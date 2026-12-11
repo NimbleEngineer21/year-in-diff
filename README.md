@@ -7,7 +7,7 @@ Play it in your browser, revisit it in your terminal, or share a portrait PNG.
 
 [![CI](https://github.com/NimbleEngineer21/year-in-diff/actions/workflows/ci.yml/badge.svg)](https://github.com/NimbleEngineer21/year-in-diff/actions/workflows/ci.yml)
 [![MIT license](https://img.shields.io/badge/license-MIT-5942d2)](LICENSE)
-[![Python 3.9+](https://img.shields.io/badge/Python-3.9%2B-305fa3)](#try-the-demo)
+[![Go](https://img.shields.io/badge/built%20with-Go-00ADD8)](#try-the-demo)
 
 <p align="center">
   <img src="docs/demo.gif" alt="Animated Year in Diff demo with a portrait cover, yearly totals, review activity, a quiz, and the share card" width="420">
@@ -23,6 +23,15 @@ extract it, and put its executable on your PATH. Run `year-in-diff.exe` on Windo
 ```sh
 year-in-diff demo
 ```
+
+Verify the archive before running it.
+
+```sh
+gh attestation verify year-in-diff_darwin_arm64.zip --repo NimbleEngineer21/year-in-diff
+```
+
+macOS bundles ship without Apple notarization. If macOS blocks a bundle you
+have verified, see [Apple’s Open Anyway instructions](https://support.apple.com/en-us/102445).
 
 To build a development checkout, run `go -C skills/year-in-diff build -o ../../year-in-diff .`.
 
@@ -115,21 +124,16 @@ Ask OpenCode to load `year-in-diff` and show the demo. [OpenCode skill setup](ht
 
 ### ChatGPT or Claude chat
 
-Run the executable locally and use the [copy-paste prompt](examples/chatbot-prompt.md)
-with your `summary.json`. This works in an ordinary chat and keeps your
-provider credentials on your machine. Python’s standard library powers the
-skill on macOS, Linux, and Windows.
+Run `year-in-diff demo --summary-only` for synthetic data, or
+`year-in-diff live --summary-only` for your recap. Paste the output JSON into
+the chat with the [selection prompt](examples/chatbot-prompt.md). Save the
+returned selection and render it with the local executable. Your provider
+credentials stay on your machine.
 
-If your chat workspace offers skill uploads, make a ZIP from a Git checkout
-of this repository. It contains the same skill as the commands above.
-
-```sh
-git archive --format=zip --output=year-in-diff.zip HEAD:skills
-```
-
-Upload it through your chat app's Skills or Plugins settings. Run the executable
-locally and give the chat only your reviewed summary. The demo provides an
-auth-free summary for testing the chat workflow. [ChatGPT workspace skills](https://help.openai.com/en/articles/20001066-skills-in-chatgpt) · [Claude custom skills](https://support.claude.com/en/articles/12512180-use-skills-in-claude).
+Workspace skill uploads can use the repository's instruction folder to guide
+selection. The source archive contains instructions and source code, while the
+platform release bundle provides the executable for local use.
+[ChatGPT workspace skills](https://help.openai.com/en/articles/20001066-skills-in-chatgpt) · [Claude custom skills](https://support.claude.com/en/articles/12512180-use-skills-in-claude).
 
 ## Make it yours
 

@@ -187,7 +187,11 @@ func live(args []string, w io.Writer) error {
 	if *org != "" && modeFor(sourceNames(sources)) != "full" {
 		return errors.New("organization percentile requires full mode and GitHub")
 	}
-	yearDir := filepath.Join(*home, fmt.Sprint(*year))
+	dataDir, err := resolveDataDir(*home)
+	if err != nil {
+		return err
+	}
+	yearDir := filepath.Join(dataDir, fmt.Sprint(*year))
 	cacheDir := ""
 	if !*noCache {
 		cacheDir = filepath.Join(yearDir, "cache")
@@ -197,6 +201,7 @@ func live(args []string, w io.Writer) error {
 	who := map[string]string{}
 	var rows []row
 	var github *api
+	var archivesReady bool
 	var failed []string
 	for _, item := range sources {
 		fmt.Fprintln(os.Stderr, "Reading", item.name+"…")
@@ -210,6 +215,7 @@ func live(args []string, w io.Writer) error {
 		rows = append(rows, data.Rows...)
 		if item.name == "github" {
 			github = client
+			archivesReady = data.ArchiveInventoryReady
 		}
 	}
 	if len(who) == 0 {
@@ -238,7 +244,7 @@ func live(args []string, w io.Writer) error {
 			fmt.Fprintln(os.Stderr, "No organization percentile is available for this viewer and year.")
 		}
 	}
-	s := analyze(rows, *year, who, analysisOptions{Zone: loc, Chronotype: *chronotype, Labels: *labels, Mode: mode, Percentile: score})
+	s := analyze(rows, *year, who, analysisOptions{Zone: loc, Chronotype: *chronotype, Labels: *labels, Mode: mode, Percentile: score, ArchiveInventoryReady: archivesReady})
 	s.Unavailable = failed
 	location := filepath.Join(yearDir, "summary.json")
 	if err = writeJSON(location, s); err != nil {
@@ -253,6 +259,21 @@ func live(args []string, w io.Writer) error {
 		return nil
 	}
 	return export(s, filepath.Join(*output, fmt.Sprintf("year-in-diff-%d.html", *year)), nil, false, w)
+}
+
+func resolveDataDir(path string) (string, error) {
+	if path == "~" || strings.HasPrefix(path, "~/") || runtime.GOOS == "windows" && strings.HasPrefix(path, `~\`) {
+		home, err := os.UserHomeDir()
+		if err != nil {
+			return "", err
+		}
+		if path == "~" {
+			path = home
+		} else {
+			path = filepath.Join(home, path[2:])
+		}
+	}
+	return filepath.Abs(path)
 }
 
 func deleteCommand(path string) string {
@@ -278,7 +299,9 @@ func login(args []string, w io.Writer) error {
 			if err != nil {
 				return err
 			}
-			viewer, err := identify(newAPI(context.Background(), headers), name, config, 1)
+			probe := newAPI(context.Background(), headers)
+			probe.oneShot = true
+			viewer, err := identify(probe, name, config, 1)
 			if err != nil {
 				return err
 			}
@@ -286,7 +309,7 @@ func login(args []string, w io.Writer) error {
 				return errors.New("token did not identify a user; clipboard was left intact")
 			}
 			return nil
-		}, func(value string) (string, error) { return saveToken(name, value) }, func() error { _, err := command("", clear...); return err })
+		}, func(value string) (string, error) { return saveToken(name, value) }, func() error { return clearClipboard(clear) })
 	if location != "" {
 		fmt.Fprintln(w, "Stored in", location)
 	}

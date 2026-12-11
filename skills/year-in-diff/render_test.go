@@ -1,6 +1,8 @@
 package main
 
 import (
+	"encoding/json"
+	"fmt"
 	"math"
 	"os"
 	"path/filepath"
@@ -27,7 +29,7 @@ func TestBrowserFixtures(t *testing.T) {
 	build("demo", s, false)
 	build("catalog", s, true)
 	base := s
-	base.Cards = []card{{ID: "zeros", Title: "Nothing on the axis", Layout: "hist", Bins: make([]int, 24)},
+	base.Cards = []card{{ID: "zeros", Title: "Nothing on the axis", Layout: "hist", Bins: make([]float64, 24)},
 		{ID: "empty", Title: "Empty series", Layout: "hist"},
 		{ID: "zero_bars", Title: "Nothing to count", Layout: "bars", Items: []pair{{"Zero", 0}, {"Invalid", math.NaN()}}}}
 	build("edge", base, false)
@@ -50,5 +52,45 @@ func TestBrowserFixtures(t *testing.T) {
 	}
 	if strings.Contains(string(html), mark) || !strings.Contains(string(html), "static-deck") {
 		t.Fatal("unsafe or missing static fallback")
+	}
+}
+
+func TestLegacyRenderingInputs(t *testing.T) {
+	if got := text("a\r\nb", 10); got != "a b" {
+		t.Errorf("control run: %q", got)
+	}
+	if got := asciiOnly("é 🌍"); got != `\xe9 \U0001f30d` {
+		t.Errorf("ASCII escapes: %q", got)
+	}
+	bars, _ := cleanCard(card{ID: "b", Layout: "bars", Items: []pair{{"Top", 4}, {"Smaller", 3}}, Lines: []string{"wrong"}}, 0)
+	if len(bars.Lines) != 0 || !strings.Contains(asciiCard(bars, false), strings.Repeat("#", 16)+"\n") &&
+		!strings.HasSuffix(asciiCard(bars, false), strings.Repeat("#", 16)) {
+		t.Fatalf("layout or rounding differs: %s", asciiCard(bars, false))
+	}
+	if _, err := cleanCard(card{ID: "quiz", Layout: "quiz", Options: []any{1, 2}}, 0); err == nil {
+		t.Fatal("quiz without answer passed")
+	}
+	var pick selection
+	if err := json.Unmarshal([]byte(`{"cards":[{"id":"metric","quip":123,"lines":[1]}]}`), &pick); err != nil {
+		t.Fatal(err)
+	}
+	if pick.Cards[0].Quip != nil || len(pick.Cards[0].Lines) != 0 {
+		t.Fatal("invalid customizations were retained")
+	}
+	var histogram card
+	if err := json.Unmarshal([]byte(`{"id":"hist","layout":"hist","bins":[1.5]}`), &histogram); err != nil {
+		t.Fatal(err)
+	}
+	histogram, err := cleanCard(histogram, 0)
+	if err != nil || histogram.Bins[0] != 1.5 {
+		t.Fatalf("fractional bin did not survive: %v, %v", histogram, err)
+	}
+	var many summary
+	for i := 0; i < 20; i++ {
+		many.Cards = append(many.Cards, card{ID: fmt.Sprint(i), Layout: "cover"})
+	}
+	got, err := choose(many, nil, false)
+	if err != nil || len(got) != 18 || got[17].ID != "19" {
+		t.Fatalf("legacy coverless deck selection: %v, %v", got, err)
 	}
 }

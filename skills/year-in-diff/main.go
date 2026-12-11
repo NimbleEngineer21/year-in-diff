@@ -148,7 +148,7 @@ func play(cards []card, r io.Reader, w io.Writer) error {
 			n, err := strconv.Atoi(key)
 			if c.Layout == "quiz" && err == nil && n >= 1 && n <= len(c.Options) {
 				answered[i] = true
-				if n == c.Answer+1 {
+				if n == *c.Answer+1 {
 					fmt.Fprintln(w, "Correct.")
 				} else {
 					fmt.Fprintln(w, "See the answer above.")

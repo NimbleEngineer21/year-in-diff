@@ -11,8 +11,8 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
-	"unicode"
 )
 
 //go:embed assets/deck.html
@@ -20,7 +20,7 @@ var deckTemplate string
 
 var motifs = []int{0, 10, 7, 20, 3, 13, 26, 8, 14, 5, 18, 2, 11, 21, 4, 29, 16, 24, 1, 17, 9, 15, 22, 12, 27, 6, 30, 25, 19, 23, 28, 31, 32, 33, 34, 35, 36, 37, 38, 39}
 var themes = []int{0, 2, 1, 4, 5, 3}
-var defaultOrder = []string{"totals", "top_repos", "repo_lifecycle", "outside_repos", "new_org_work", "quiz", "taste_shift", "review_duet", "tickets_done", "commits", "commit_mix", "docs", "monthly", "archetype", "chronotype", "percentile", "haiku", "reviews_given", "code_twin", "peak_month"}
+var defaultOrder = []string{"totals", "top_repos", "repo_lifecycle", "outside_repos", "new_org_work", "percentile", "chronotype", "quiz", "haiku", "taste_shift", "review_duet", "tickets_done", "commits", "commit_mix", "docs", "monthly", "archetype", "reviews_given", "code_twin", "peak_month"}
 var safeID = regexp.MustCompile(`^[a-z0-9_-]{1,40}$`)
 var demoQuips = map[string]string{
 	"cover": "For the changes that made it out of the draft.", "totals": "Small changes add up fast.",
@@ -39,28 +39,48 @@ func (c *choice) UnmarshalJSON(data []byte) error {
 	if len(data) > 0 && data[0] == '"' {
 		return json.Unmarshal(data, &c.ID)
 	}
-	type object choice
-	return json.Unmarshal(data, (*object)(c))
+	var input struct {
+		ID    string
+		Quip  any
+		Lines any
+	}
+	if err := json.Unmarshal(data, &input); err != nil {
+		return err
+	}
+	c.ID = input.ID
+	if quip, ok := input.Quip.(string); ok {
+		c.Quip = &quip
+	}
+	if lines, ok := input.Lines.([]any); ok {
+		for _, value := range lines {
+			line, ok := value.(string)
+			if !ok {
+				c.Lines = nil
+				return nil
+			}
+			c.Lines = append(c.Lines, line)
+		}
+	}
+	return nil
 }
 
 type selection struct {
 	Cards []choice `json:"cards"`
 }
 
+var controlRun = regexp.MustCompile(`[\x00-\x1f\x7f]+`)
+
 func text(v any, limit int) string {
 	if v == nil {
 		return ""
 	}
-	s := strings.Map(func(r rune) rune {
-		if unicode.IsControl(r) {
-			return ' '
-		}
-		return r
-	}, fmt.Sprint(v))
+	s := controlRun.ReplaceAllString(fmt.Sprint(v), " ")
 	runes := []rune(strings.TrimSpace(s))
 	return string(runes[:min(limit, len(runes))])
 }
-func number(v any) int64 {
+func number(v any) int64 { return int64(count(v)) }
+
+func count(v any) float64 {
 	var n float64
 	switch x := v.(type) {
 	case int:
@@ -77,23 +97,25 @@ func number(v any) int64 {
 	if math.IsNaN(n) || math.IsInf(n, 0) {
 		return 0
 	}
-	return int64(min(max(0, n), 1e12))
+	return min(max(0, n), 1e12)
 }
 
 func cleanCard(c card, index int) (card, error) {
 	if !safeID.MatchString(c.ID) {
 		return card{}, errors.New("every card needs a valid ID")
 	}
-	c.Motif, c.Theme = motifs[index], themes[index%len(themes)]
-	c.Title, c.Unit, c.Quip = text(c.Title, 400), text(c.Unit, 400), text(c.Quip, 170)
+	cleaned := card{
+		ID: c.ID, Layout: c.Layout, Title: text(c.Title, 400), Unit: text(c.Unit, 400), Quip: text(c.Quip, 170),
+		Private: c.Private, Motif: intPointer(motifs[index]), Theme: intPointer(themes[index%len(themes)]),
+	}
 	switch c.Layout {
 	case "cover":
 	case "metric":
 		switch c.Value.(type) {
 		case int, int64, float64, json.Number:
-			c.Value = number(c.Value)
+			cleaned.Value = count(c.Value)
 		default:
-			c.Value = text(c.Value, 400)
+			cleaned.Value = text(c.Value, 400)
 		}
 	case "bars", "list", "share":
 		items := make([]pair, 0, min(7, len(c.Items)))
@@ -101,33 +123,34 @@ func cleanCard(c card, index int) (card, error) {
 			if c.Layout == "list" {
 				items = append(items, pair{text(p[0], 400), text(p[1], 400)})
 			} else {
-				items = append(items, pair{text(p[0], 400), number(p[1])})
+				items = append(items, pair{text(p[0], 400), count(p[1])})
 			}
 		}
-		c.Items = items
+		cleaned.Items = items
 	case "hist":
-		bins := make([]int, 0, min(24, len(c.Bins)))
+		bins := make([]float64, 0, min(24, len(c.Bins)))
 		for _, n := range c.Bins[:min(24, len(c.Bins))] {
-			bins = append(bins, int(number(n)))
+			bins = append(bins, count(n))
 		}
-		c.Bins = bins
+		cleaned.Bins = bins
 	case "poem":
-		c.Lines = append([]string{}, c.Lines[:min(3, len(c.Lines))]...)
-		for i, line := range c.Lines {
-			c.Lines[i] = text(line, 400)
+		cleaned.Lines = append([]string{}, c.Lines[:min(3, len(c.Lines))]...)
+		for i, line := range cleaned.Lines {
+			cleaned.Lines[i] = text(line, 400)
 		}
 	case "quiz":
-		c.Options = append([]any{}, c.Options[:min(4, len(c.Options))]...)
-		for i, opt := range c.Options {
-			c.Options[i] = text(opt, 120)
+		cleaned.Options = append([]any{}, c.Options[:min(4, len(c.Options))]...)
+		for i, opt := range cleaned.Options {
+			cleaned.Options[i] = text(opt, 120)
 		}
-		if c.Answer < 0 || c.Answer >= len(c.Options) {
+		if c.Answer == nil || *c.Answer < 0 || *c.Answer >= len(cleaned.Options) {
 			return card{}, errors.New("quiz needs a valid answer index")
 		}
+		cleaned.Answer = c.Answer
 	default:
 		return card{}, fmt.Errorf("unknown layout for %s", c.ID)
 	}
-	return c, nil
+	return cleaned, nil
 }
 
 func choose(s summary, selected *selection, all bool) ([]card, error) {
@@ -170,8 +193,8 @@ func choose(s summary, selected *selection, all bool) ([]card, error) {
 		for _, c := range s.Cards {
 			add(c.ID)
 		}
-		if !all && hasCover && len(order) > 14 {
-			order = order[:14]
+		if !all && hasCover && len(order) > 16 {
+			order = order[:16]
 		}
 	}
 	if _, ok := byID["cover"]; ok {
@@ -179,6 +202,9 @@ func choose(s summary, selected *selection, all bool) ([]card, error) {
 	}
 	if _, ok := byID["share"]; ok {
 		order = append(order, "share")
+	}
+	if !all && len(order) > 18 && selected == nil {
+		order = append(order[:17], order[len(order)-1])
 	}
 	if len(order) > len(motifs) || !all && len(order) > 18 {
 		return nil, errors.New("too many cards for the deck")
@@ -255,39 +281,41 @@ func asciiCard(c card, reveal bool) string {
 	if c.Unit != "" {
 		lines = append(lines, c.Unit)
 	}
-	top := int64(1)
+	top := float64(1)
 	for _, p := range c.Items {
-		top = max(top, number(p[1]))
+		top = max(top, count(p[1]))
 	}
 	for _, p := range c.Items {
 		if c.Layout == "bars" {
-			lines = append(lines, fmt.Sprintf("%-36s %5d  %s", text(p[0], 36), number(p[1]), strings.Repeat("#", int(math.Round(22*float64(number(p[1]))/float64(top))))))
+			lines = append(lines, fmt.Sprintf("%-36s %5s  %s", text(p[0], 36), countText(count(p[1])), strings.Repeat("#", int(math.RoundToEven(22*count(p[1])/top)))))
 		} else {
 			lines = append(lines, fmt.Sprintf("%v: %v", p[0], p[1]))
 		}
 	}
 	top = 1
 	for _, n := range c.Bins {
-		top = max(top, int64(n))
+		top = max(top, n)
 	}
 	for i, n := range c.Bins {
 		if len(c.Bins) == 12 {
 			i++
 		}
-		lines = append(lines, fmt.Sprintf("%02d %5d  %s", i, n, strings.Repeat("#", int(math.Round(27*float64(n)/float64(top))))))
+		lines = append(lines, fmt.Sprintf("%02d %5s  %s", i, countText(n), strings.Repeat("#", int(math.RoundToEven(27*n/top)))))
 	}
 	lines = append(lines, c.Lines...)
 	for i, o := range c.Options {
 		lines = append(lines, fmt.Sprintf("%d. %v", i+1, o))
 	}
-	if reveal && len(c.Options) > 0 {
-		lines = append(lines, fmt.Sprintf("Answer: %v", c.Options[c.Answer]))
+	if reveal && c.Answer != nil && *c.Answer >= 0 && *c.Answer < len(c.Options) {
+		lines = append(lines, fmt.Sprintf("Answer: %v", c.Options[*c.Answer]))
 	}
 	if c.Quip != "" {
 		lines = append(lines, c.Quip)
 	}
 	return strings.Join(lines, "\n")
 }
+
+func countText(n float64) string { return strconv.FormatFloat(n, 'f', -1, 64) }
 
 func asciiOnly(s string) string {
 	s = strings.NewReplacer("…", "...", "—", "-", "−", "-", "“", "\"", "”", "\"", "’", "'", "‘", "'", "→", "->").Replace(s)
@@ -296,7 +324,14 @@ func asciiOnly(s string) string {
 		if r < 128 {
 			out.WriteRune(r)
 		} else {
-			fmt.Fprintf(&out, `\u{%x}`, r)
+			switch {
+			case r <= 0xff:
+				fmt.Fprintf(&out, `\x%02x`, r)
+			case r <= 0xffff:
+				fmt.Fprintf(&out, `\u%04x`, r)
+			default:
+				fmt.Fprintf(&out, `\U%08x`, r)
+			}
 		}
 	}
 	return out.String()

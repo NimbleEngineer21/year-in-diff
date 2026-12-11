@@ -1,7 +1,11 @@
 package main
 
 import (
+	"encoding/json"
 	"errors"
+	"net/http"
+	"os"
+	"path/filepath"
 	"reflect"
 	"slices"
 	"strings"
@@ -120,5 +124,88 @@ func TestModes(t *testing.T) {
 		if got := modeFor(c.names); got != c.want {
 			t.Errorf("%v got %s", c.names, got)
 		}
+	}
+}
+
+func TestJiraNextPageToken(t *testing.T) {
+	requests := 0
+	a := fixtureAPI(func(r *http.Request) (int, string) {
+		requests++
+		switch requests {
+		case 1:
+			return 200, `{"accountId":"self"}`
+		case 2:
+			return 200, `{"issues":[{"id":"a","fields":{"created":"2026-02-01T21:10:00.000-0500"}}],"nextPageToken":"here"}`
+		case 3:
+			var req object
+			if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+				t.Fatal(err)
+			}
+			if req["nextPageToken"] != "here" || req["startAt"] != nil {
+				t.Fatalf("Jira cursor body %v", req)
+			}
+			return 200, `{"issues":[],"isLast":true}`
+		}
+		t.Fatal("unexpected Jira request")
+		return 500, ""
+	})
+	out, err := jiraFetch(a, providerConfig{site: "https://fixture.atlassian.net"}, "2026-01-01", "2027-01-01")
+	if err != nil || requests != 3 || len(out.Rows) != 1 || !out.Rows[0].At.Equal(at("2026-02-02T02:10:00Z")) {
+		t.Fatalf("Jira response: %v %v", out, err)
+	}
+}
+
+func TestAtlasOrigin(t *testing.T) {
+	for _, site := range []string{
+		"http://fixture.atlassian.net", "https://fixture.atlassian.net.evil.example",
+		"https://user@fixture.atlassian.net", "https://fixture.atlassian.net/wiki/foreign",
+		"https://fixture.atlassian.net/?unexpected=1",
+	} {
+		if _, err := atlasOrigin(providerConfig{site: site}, "jira"); err == nil {
+			t.Errorf("accepted %q", site)
+		}
+	}
+	if got, err := atlasOrigin(providerConfig{site: "https://fixture.atlassian.net/wiki/"}, "confluence"); err != nil || got != "https://fixture.atlassian.net" {
+		t.Fatalf("valid site: %q %v", got, err)
+	}
+	if _, err := atlasOrigin(providerConfig{cloudID: "bad"}, "jira"); err == nil {
+		t.Fatal("accepted invalid cloud ID")
+	}
+}
+
+func TestNotionRejectsConflictingHumanIdentity(t *testing.T) {
+	requests := 0
+	a := fixtureAPI(func(r *http.Request) (int, string) {
+		requests++
+		return 200, `{"type":"bot","bot":{"owner":{"user":{"id":"aaaa-bbbb"}}}}`
+	})
+	if _, err := notionFetch(a, providerConfig{userID: "ccccdddd"}, time.Time{}); err == nil || requests != 1 {
+		t.Fatalf("conflicting Notion identity: %v after %d requests", err, requests)
+	}
+}
+
+func TestConfluenceRequiresPositiveAttribution(t *testing.T) {
+	created, edited := "2026-02-01T00:00:00Z", "2026-02-03T00:00:00Z"
+	page := object{"id": "page", "history": object{"createdDate": created}, "space": object{"key": "DOC"}}
+	if r := confluenceRow(object{"content": page}, "self", time.Time{}); !r.At.IsZero() {
+		t.Fatal("assumed the anonymous creator was the viewer")
+	}
+	page["version"] = object{"by": object{"accountId": "self"}, "when": edited}
+	if r := confluenceRow(object{"content": page}, "self", time.Time{}); !r.At.Equal(at(edited)) || r.Group != "DOC" {
+		t.Fatalf("lost verified self edit: %+v", r)
+	}
+}
+
+func TestResolveDataDir(t *testing.T) {
+	home, err := os.UserHomeDir()
+	if err != nil {
+		t.Skip(err)
+	}
+	resolved, err := resolveDataDir("~/profiles")
+	if err != nil || resolved != filepath.Join(home, "profiles") {
+		t.Fatalf("home path: %q %v", resolved, err)
+	}
+	if resolved, err = resolveDataDir("profiles"); err != nil || !filepath.IsAbs(resolved) {
+		t.Fatalf("relative path: %q %v", resolved, err)
 	}
 }

@@ -1,0 +1,328 @@
+{
+  "historical-only": {
+    "schema": 1,
+    "year": 2026,
+    "mode": "code-only",
+    "sources": [
+      "github"
+    ],
+    "stats": {
+      "prs": 0,
+      "merges": 0,
+      "reviews_given": 0,
+      "reviews_received": 0,
+      "commits": 0,
+      "tickets": 0,
+      "tickets_done": 0,
+      "pages": 0,
+      "repositories": 0,
+      "percentile": 83
+    },
+    "cards": [
+      {
+        "id": "cover",
+        "title": "2026 in Diff",
+        "layout": "cover",
+        "unit": "Your engineering year in review"
+      },
+      {
+        "id": "year_over_year",
+        "title": "Then and now",
+        "layout": "bars",
+        "items": [
+          [
+            "2025",
+            1
+          ],
+          [
+            "2026",
+            0
+          ]
+        ],
+        "unit": "Your PRs, reviews given, and commits"
+      },
+      {
+        "id": "empty",
+        "title": "A quiet year in the data",
+        "layout": "cover",
+        "unit": "No self activity in the connected sources"
+      }
+    ]
+  },
+  "merged-and-reviewed": {
+    "schema": 1,
+    "year": 2026,
+    "mode": "code-only",
+    "sources": [
+      "github"
+    ],
+    "stats": {
+      "prs": 0,
+      "merges": 1,
+      "reviews_given": 1,
+      "reviews_received": 0,
+      "commits": 1236,
+      "tickets": 0,
+      "tickets_done": 0,
+      "pages": 0,
+      "repositories": 4,
+      "commit_types": {
+        "fix": 1234,
+        "other": 2
+      },
+      "active_days": 2
+    },
+    "cards": [
+      {
+        "id": "cover",
+        "title": "2026 in Diff",
+        "layout": "cover",
+        "unit": "Your engineering year in review"
+      },
+      {
+        "id": "totals",
+        "title": "The year in numbers",
+        "layout": "bars",
+        "items": [
+          [
+            "Reviews given",
+            1
+          ],
+          [
+            "Commits",
+            1236
+          ]
+        ]
+      },
+      {
+        "id": "merges",
+        "title": "Across the finish line",
+        "layout": "metric",
+        "value": 1,
+        "unit": "Pull requests merged"
+      },
+      {
+        "id": "reviews_given",
+        "title": "A second pair of eyes",
+        "layout": "metric",
+        "value": 1,
+        "unit": "Reviews you submitted"
+      },
+      {
+        "id": "commits",
+        "title": "One change at a time",
+        "layout": "metric",
+        "value": 1236,
+        "unit": "Authored commits"
+      },
+      {
+        "id": "top_repos",
+        "title": "Most visited repositories",
+        "layout": "bars",
+        "items": [
+          [
+            "self/project",
+            1234
+          ],
+          [
+            "community/project",
+            1
+          ],
+          [
+            "STRASSE/tool",
+            1
+          ],
+          [
+            "Stra\u00dfe/tool",
+            1
+          ]
+        ]
+      },
+      {
+        "id": "repo_range",
+        "title": "Across the codebase",
+        "layout": "metric",
+        "value": 4,
+        "unit": "Repositories you worked in"
+      },
+      {
+        "id": "first_repo",
+        "title": "New on your map",
+        "layout": "metric",
+        "value": "self/project",
+        "unit": "Active this year and absent from last year's visible activity"
+      },
+      {
+        "id": "year_over_year",
+        "title": "Then and now",
+        "layout": "bars",
+        "items": [
+          [
+            "2025",
+            1
+          ],
+          [
+            "2026",
+            1237
+          ]
+        ],
+        "unit": "Your PRs, reviews given, and commits"
+      },
+      {
+        "id": "rare_repo",
+        "title": "A quick detour",
+        "layout": "metric",
+        "value": "STRASSE/tool",
+        "unit": "One recorded contribution in this repository"
+      },
+      {
+        "id": "commit_mix",
+        "title": "The commit mix",
+        "layout": "bars",
+        "items": [
+          [
+            "fix",
+            1234
+          ],
+          [
+            "other",
+            2
+          ]
+        ],
+        "unit": "Commit title prefixes"
+      },
+      {
+        "id": "monthly",
+        "title": "A year in motion",
+        "layout": "hist",
+        "bins": [
+          0,
+          1237,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "unit": "Activity by month"
+      },
+      {
+        "id": "peak_month",
+        "title": "Peak season",
+        "layout": "metric",
+        "value": "Feb",
+        "unit": "1,237 recorded contributions"
+      },
+      {
+        "id": "active_days",
+        "title": "Days on the record",
+        "layout": "metric",
+        "value": 2,
+        "unit": "Days with recorded work"
+      },
+      {
+        "id": "streak",
+        "title": "On a roll",
+        "layout": "metric",
+        "value": 2,
+        "unit": "Longest run of consecutive active days"
+      },
+      {
+        "id": "weekdays",
+        "title": "The week at work",
+        "layout": "bars",
+        "items": [
+          [
+            "Mon",
+            1
+          ],
+          [
+            "Tue",
+            0
+          ],
+          [
+            "Wed",
+            0
+          ],
+          [
+            "Thu",
+            0
+          ],
+          [
+            "Fri",
+            0
+          ],
+          [
+            "Sat",
+            0
+          ],
+          [
+            "Sun",
+            1
+          ]
+        ],
+        "unit": "Active days by weekday"
+      },
+      {
+        "id": "archetype",
+        "title": "Your work archetype",
+        "layout": "metric",
+        "value": "The Builder",
+        "unit": "Based on your activity mix"
+      },
+      {
+        "id": "quiz",
+        "title": "How many repositories did you work in?",
+        "layout": "quiz",
+        "options": [
+          4,
+          6,
+          9
+        ],
+        "answer": 0
+      },
+      {
+        "id": "haiku",
+        "title": "A year in three lines",
+        "layout": "poem",
+        "lines": [
+          "Blue light on the keys",
+          "Small changes find their places",
+          "Morning starts again"
+        ]
+      },
+      {
+        "id": "share",
+        "title": "2026 in Diff",
+        "layout": "share",
+        "items": [
+          [
+            "PRs merged",
+            1
+          ],
+          [
+            "Reviews given",
+            1
+          ],
+          [
+            "Commits",
+            1236
+          ],
+          [
+            "Repositories",
+            4
+          ],
+          [
+            "Active days",
+            2
+          ]
+        ]
+      }
+    ]
+  }
+}

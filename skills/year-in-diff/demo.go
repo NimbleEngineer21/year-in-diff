@@ -54,9 +54,10 @@ func demo(year int) summary {
 		row{Kind: "repo_archived", Source: "github", ID: "archived", Actor: "riya", Group: "riya/cabinet", At: atDay(175)})
 	for i := range rows {
 		if rows[i].Group == repos[2] || rows[i].Group == repos[3] {
-			rows[i].Repo = repositoryFacts{ownerType: "Organization", publicLicensed: rows[i].Group == repos[3]}
+			rows[i].Repo = repositoryFacts{ownerType: "Organization", publicLicensed: rows[i].Group == repos[3], ownerID: rows[i].Group}
 		}
 	}
+	rows = append(rows, row{Kind: "commit", Source: "github", ID: "past-org", Actor: "riya", At: atDay(-85), Group: repos[2], Repo: repositoryFacts{ownerType: "Organization", ownerID: repos[2]}})
 	score := 83
-	return analyze(rows, year, identities, analysisOptions{Zone: time.UTC, Chronotype: true, Labels: true, Percentile: &score, Mode: "demo"})
+	return analyze(rows, year, identities, analysisOptions{Zone: time.UTC, Chronotype: true, Labels: true, Percentile: &score, Mode: "demo", ArchiveInventoryReady: true})
 }

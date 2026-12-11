@@ -12,7 +12,7 @@ Use the executable for your platform and the providers’ read permissions. Demo
 | Notion | `NOTION_TOKEN` from a connection with read access to the pages you want covered, or a personal access token. Workspace-owned connections also require `YID_NOTION_USER_ID` set to your own human user ID. Counts created or most-recently-edited pages visible to the token. |
 
 Create a token in the provider UI. Copy it and run, for example,
-`year-in-diff login linear`. The script checks the token shape, makes one
+`year-in-diff login linear`. The command checks the token shape, makes one
 identity API call, writes the validated token, then clears it from the clipboard
 if it is still there. On Linux, clipboard login uses wl-clipboard, xclip, or
 xsel when available. Environment credentials also work on headless machines
@@ -54,22 +54,28 @@ adapter connects to one configured account, site, or workspace per run.
 GitHub search uses weekly windows and four workers. An open result expires
 within 12 hours and is refreshed when its window closes. A closed window
 stays fresh until 14 days after close. Historical windows first fetched after
-that interval get a 14-day refresh cycle. Collection stops requesting new
-pages when its time budget is exhausted. Provider size, throttling, token
-visibility and indexing can limit coverage.
+that interval get a 14-day refresh cycle. The Go collector uses new cache
+keys. If you want to remove old Python cache entries, delete that year's
+`cache/` folder after collection finishes. This leaves the saved summary intact.
 
+The collector respects provider retry and rate-limit reset times within its
+time budget. Provider size, throttling, token visibility, and indexing can
+limit coverage. A Confluence page with missing creator information counts
+when its recorded latest editor is the viewer.
 
 ## Repository history
 
 GitHub's creation contributions identify repositories created by the viewer.
-Dated archives cover repositories the viewer currently owns. A quiet
+Dated archives cover non-fork repositories the viewer currently owns. A quiet
 repository is a personal repository that had visible work from the viewer
 last year and has none this year. Repositories already archived by the end
-of the recap are excluded from the quiet count. Current-year recaps reflect
-year-to-date activity.
+of the recap are excluded from the quiet count. That count requires a
+complete archive lookup. Current-year recaps reflect year-to-date activity.
 
 Outside-repository cards count the viewer's opened PRs, submitted reviews,
-and authored commits. The licensed-public subset uses GitHub's detected
-license and public visibility. The organization card compares the viewer's
-work across two years. It does not need organization audit-log permissions
-or report a date the viewer joined.
+and authored commits outside their personal namespace, including work in
+organizations they own. The licensed-public subset uses GitHub's detected
+license and public visibility. The organization card requires prior-year
+organization activity and compares stable organization IDs across two years.
+It covers the fetched PRs, reviews, and authored default-branch commits.
+It does not report membership or activity outside those records.

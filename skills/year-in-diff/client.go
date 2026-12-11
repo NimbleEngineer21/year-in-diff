@@ -9,10 +9,13 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"net/http"
 	"net/url"
 	"path/filepath"
+	"strconv"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -58,17 +61,138 @@ type apiError struct {
 
 func (e *apiError) Error() string { return fmt.Sprintf("%s returned HTTP %d", e.Host, e.Status) }
 
+const maxResponseSize = 32 << 20
+const maxRateRetries = 2
+
 type api struct {
-	ctx     context.Context
-	http    *http.Client
-	headers map[string]string
+	ctx       context.Context
+	http      *http.Client
+	headers   map[string]string
+	oneShot   bool
+	rateMu    sync.Mutex
+	rateUntil time.Time
 }
 
 func newAPI(ctx context.Context, headers map[string]string) *api {
 	return &api{ctx: ctx, headers: headers, http: &http.Client{Timeout: 12 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}}
 }
 
+type rateLimitError struct {
+	host  string
+	until time.Time
+}
+
+func (e *rateLimitError) Error() string {
+	return fmt.Sprintf("%s rate limit reached; retry after %s", e.host, iso(e.until))
+}
+
+func (a *api) waitForRate(host string) error {
+	for {
+		a.rateMu.Lock()
+		until := a.rateUntil
+		a.rateMu.Unlock()
+		now := time.Now()
+		if !now.Before(until) {
+			return a.ctx.Err()
+		}
+		if deadline, ok := a.ctx.Deadline(); ok && !until.Before(deadline) {
+			return &rateLimitError{host, until}
+		}
+		if err := waitUntil(a.ctx, until); err != nil {
+			return err
+		}
+	}
+}
+
+func waitUntil(ctx context.Context, until time.Time) error {
+	timer := time.NewTimer(time.Until(until))
+	defer timer.Stop()
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-timer.C:
+		return nil
+	}
+}
+
+func (a *api) rememberRate(until time.Time) time.Time {
+	a.rateMu.Lock()
+	defer a.rateMu.Unlock()
+	if until.After(a.rateUntil) {
+		a.rateUntil = until
+	}
+	return a.rateUntil
+}
+
+func retryAfter(headers http.Header, now time.Time) (time.Time, bool) {
+	value := headers.Get("Retry-After")
+	if seconds, err := strconv.ParseInt(value, 10, 64); err == nil && seconds >= 0 && seconds <= math.MaxInt64/int64(time.Second) {
+		return now.Add(time.Duration(seconds) * time.Second), true
+	}
+	if date, err := http.ParseTime(value); err == nil {
+		return date, true
+	}
+	return time.Time{}, false
+}
+
+func resetTime(headers http.Header) (time.Time, bool) {
+	if headers.Get("X-RateLimit-Remaining") != "0" {
+		return time.Time{}, false
+	}
+	if seconds, err := strconv.ParseInt(headers.Get("X-RateLimit-Reset"), 10, 64); err == nil && seconds > 0 {
+		return time.Unix(seconds, 0), true
+	}
+	return time.Time{}, false
+}
+
+func isRateMessage(message string) bool {
+	message = strings.ToLower(message)
+	return strings.Contains(message, "rate limit") || strings.Contains(message, "rate_limit")
+}
+
+func isThrottled(status int, headers http.Header, body object, graphql bool) bool {
+	if status == http.StatusTooManyRequests {
+		return true
+	}
+	if status == http.StatusForbidden {
+		if headers.Get("X-RateLimit-Remaining") == "0" || headers.Get("Retry-After") != "" || isRateMessage(str(body, "message")) {
+			return true
+		}
+	}
+	if graphql && status >= 200 && status < 300 {
+		for _, e := range objects(body["errors"]) {
+			if headers.Get("X-RateLimit-Remaining") == "0" || isRateMessage(str(e, "type")) ||
+				isRateMessage(str(e, "extensions", "code")) || isRateMessage(str(e, "message")) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func rateDeadline(host string, headers http.Header, attempt int, now time.Time) time.Time {
+	// A zero remaining count makes the primary reset authoritative. A
+	// Retry-After may ask us to wait longer.
+	reset, hasReset := resetTime(headers)
+	retry, hasRetry := retryAfter(headers, now)
+	if hasReset || hasRetry {
+		if retry.After(reset) {
+			return retry
+		}
+		return reset
+	}
+	delay := time.Second
+	if host == "api.github.com" {
+		delay = time.Minute
+	}
+	return now.Add(delay * time.Duration(1<<attempt))
+}
+
 func (a *api) call(endpoint string, params url.Values, body any, tries int) (object, error) {
+	return a.request(endpoint, params, body, tries, false)
+}
+
+func (a *api) request(endpoint string, params url.Values, body any, tries int, graphql bool) (object, error) {
 	u, err := url.Parse(endpoint)
 	if err != nil || u.Scheme != "https" || u.Hostname() == "" || u.User != nil {
 		return nil, errors.New("provider endpoint must use HTTPS")
@@ -76,6 +200,7 @@ func (a *api) call(endpoint string, params url.Values, body any, tries int) (obj
 	if params != nil {
 		u.RawQuery = params.Encode()
 	}
+	host := u.Hostname()
 	method := http.MethodGet
 	var data []byte
 	if body != nil {
@@ -85,7 +210,10 @@ func (a *api) call(endpoint string, params url.Values, body any, tries int) (obj
 			return nil, err
 		}
 	}
-	for attempt := 0; attempt < tries; attempt++ {
+	for failures, rateRetries := 0, 0; failures < tries; {
+		if err := a.waitForRate(host); err != nil {
+			return nil, err
+		}
 		req, err := http.NewRequestWithContext(a.ctx, method, u.String(), bytes.NewReader(data))
 		if err != nil {
 			return nil, err
@@ -99,33 +227,60 @@ func (a *api) call(endpoint string, params url.Values, body any, tries int) (obj
 			req.Header.Set("Content-Type", "application/json")
 		}
 		resp, err := a.http.Do(req)
-		if err == nil {
-			if resp.StatusCode >= 200 && resp.StatusCode < 300 {
-				var response object
-				decoder := json.NewDecoder(io.LimitReader(resp.Body, 32<<20))
-				decoder.UseNumber()
-				err = decoder.Decode(&response)
-				resp.Body.Close()
-				if err != nil {
-					return nil, fmt.Errorf("%s returned unreadable JSON", u.Hostname())
-				}
-				return response, nil
-			}
-			resp.Body.Close()
-			failure := &apiError{u.Hostname(), resp.StatusCode}
-			if attempt+1 == tries || resp.StatusCode != 429 && resp.StatusCode < 500 {
-				return nil, failure
-			}
-		} else if attempt+1 == tries || a.ctx.Err() != nil {
+		var failure error
+		var retryAt time.Time
+		if err != nil {
 			if a.ctx.Err() != nil {
 				return nil, a.ctx.Err()
 			}
-			return nil, fmt.Errorf("could not read a response from %s", u.Hostname())
+			failure = fmt.Errorf("could not read a response from %s", host)
+		} else {
+			// Read through EOF for bounded bodies, including error responses,
+			// so the pooled connection can be reused.
+			buffer, readErr := io.ReadAll(io.LimitReader(resp.Body, maxResponseSize+1))
+			resp.Body.Close()
+			if readErr != nil {
+				return nil, fmt.Errorf("could not read a response from %s", host)
+			}
+			if len(buffer) > maxResponseSize {
+				return nil, fmt.Errorf("%s response exceeded the 32 MiB limit", host)
+			}
+			var value object
+			decoder := json.NewDecoder(bytes.NewReader(buffer))
+			decoder.UseNumber()
+			decodeErr := decoder.Decode(&value)
+			if isThrottled(resp.StatusCode, resp.Header, value, graphql) {
+				after := a.rememberRate(rateDeadline(host, resp.Header, rateRetries, time.Now()))
+				if a.oneShot || rateRetries >= maxRateRetries {
+					return nil, &rateLimitError{host, after}
+				}
+				rateRetries++
+				continue
+			}
+			if resp.StatusCode >= 200 && resp.StatusCode < 300 {
+				if decodeErr != nil || value == nil {
+					return nil, fmt.Errorf("%s returned unreadable JSON", host)
+				}
+				return value, nil
+			}
+			failure = &apiError{host, resp.StatusCode}
+			if resp.StatusCode < 500 {
+				return nil, failure
+			}
+			retryAt, _ = retryAfter(resp.Header, time.Now())
+			if !retryAt.IsZero() {
+				a.rememberRate(retryAt)
+			}
 		}
-		select {
-		case <-a.ctx.Done():
-			return nil, a.ctx.Err()
-		case <-time.After(time.Duration(attempt+1) * 500 * time.Millisecond):
+		failures++
+		if failures >= tries {
+			return nil, failure
+		}
+		if retryAt.IsZero() {
+			retryAt = time.Now().Add(time.Duration(failures) * 500 * time.Millisecond)
+		}
+		if err := waitUntil(a.ctx, retryAt); err != nil {
+			return nil, err
 		}
 	}
 	return nil, errors.New("provider request failed")
@@ -135,7 +290,7 @@ func (a *api) graphql(endpoint, query string, vars object, tries int) (object, e
 	if vars == nil {
 		vars = object{}
 	}
-	resp, err := a.call(endpoint, nil, object{"query": query, "variables": vars}, tries)
+	resp, err := a.request(endpoint, nil, object{"query": query, "variables": vars}, tries, true)
 	if err != nil {
 		return nil, err
 	}

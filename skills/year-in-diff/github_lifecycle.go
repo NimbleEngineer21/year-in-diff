@@ -8,7 +8,7 @@ import (
 
 // Creation is attributed by GitHub's contribution record. Current ownership
 // and the repository's creation timestamp can't distinguish transfers.
-func ghRepositoryLifecycle(a *api, viewer string, start, end time.Time) []row {
+func ghRepositoryLifecycle(a *api, viewer string, start, end time.Time) ([]row, bool) {
 	q := "query($s:DateTime!,$e:DateTime!,$n:Int!,$c:String){viewer{contributionsCollection(from:$s,to:$e){repositoryContributions(first:$n,after:$c){nodes{occurredAt isRestricted repository{id nameWithOwner}} " + pageInfo + "}}}}"
 	created, err := ghPages(100, nil, func(n int, c any) (object, error) {
 		data, err := a.graphql(ghURL, q, object{"s": iso(start), "e": iso(end.Add(-time.Second)), "n": n, "c": c}, 1)
@@ -26,7 +26,7 @@ func ghRepositoryLifecycle(a *api, viewer string, start, end time.Time) []row {
 		}
 		rows = append(rows, row{Kind: "repo_created", Source: "github", Actor: viewer, ID: id, At: at, Group: str(node, "repository", "nameWithOwner")})
 	}
-	q = "query($n:Int!,$c:String){viewer{repositories(first:$n,after:$c,affiliations:[OWNER],ownerAffiliations:[OWNER]){nodes{id nameWithOwner isArchived archivedAt owner{login}} " + pageInfo + "}}}"
+	q = "query($n:Int!,$c:String){viewer{repositories(first:$n,after:$c,affiliations:[OWNER],ownerAffiliations:[OWNER]){nodes{id nameWithOwner isArchived isFork archivedAt owner{login}} " + pageInfo + "}}}"
 	owned, err := ghPages(100, nil, func(n int, c any) (object, error) {
 		data, err := a.graphql(ghURL, q, object{"n": n, "c": c}, 1)
 		return asObject(field(data, "viewer", "repositories")), err
@@ -38,9 +38,9 @@ func ghRepositoryLifecycle(a *api, viewer string, start, end time.Time) []row {
 		if !asBool(node["isArchived"]) || !strings.EqualFold(str(node, "owner", "login"), viewer) {
 			continue
 		}
-		rows = append(rows, row{Kind: "repo_archived", Source: "github", Actor: viewer, ID: str(node, "id"), At: instant(node, "archivedAt"), Group: str(node, "nameWithOwner")})
+		rows = append(rows, row{Kind: "repo_archived", Source: "github", Actor: viewer, ID: str(node, "id"), At: instant(node, "archivedAt"), Group: str(node, "nameWithOwner"), Repo: repositoryFacts{fork: asBool(node["isFork"])}})
 	}
-	return rows
+	return rows, err == nil
 }
 
 func warnLifecycle(what string, err error) {

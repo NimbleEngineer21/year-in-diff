@@ -7,21 +7,23 @@ import (
 )
 
 type repositoryFacts struct {
-	ownerType      string
-	publicLicensed bool
+	ownerType, ownerID string
+	fork               bool
+	publicLicensed     bool
 }
 
 func githubRepository(n object) repositoryFacts {
 	license := strings.ToUpper(str(n, "licenseInfo", "spdxId"))
 	return repositoryFacts{
 		ownerType:      str(n, "owner", "__typename"),
+		ownerID:        str(n, "owner", "id"),
 		publicLicensed: str(n, "visibility") == "PUBLIC" && license != "" && license != "NOASSERTION" && license != "NONE",
 	}
 }
 
 // A quiet repository requires observed personal activity in the previous year.
 // A lack of observations cannot establish project abandonment.
-func addRepositorySignals(list *cardList, stats map[string]any, current, previous, merged, created, archived []row, viewer string, start, end time.Time) {
+func addRepositorySignals(list *cardList, stats map[string]any, current, previous, merged, created, archived []row, viewer string, start, end time.Time, archivesReady bool) {
 	if viewer == "" {
 		return
 	}
@@ -43,9 +45,8 @@ func addRepositorySignals(list *cardList, stats map[string]any, current, previou
 			continue
 		}
 		past[strings.ToLower(r.Group)] = true
-		owner, _, _ := strings.Cut(strings.ToLower(r.Group), "/")
-		if r.Repo.ownerType == "Organization" {
-			previousOrgs[owner] = true
+		if r.Repo.ownerType == "Organization" && r.Repo.ownerID != "" {
+			previousOrgs[r.Repo.ownerID] = true
 		}
 	}
 	archives := map[string]bool{}
@@ -57,13 +58,13 @@ func addRepositorySignals(list *cardList, stats map[string]any, current, previou
 		if r.At.Before(end) {
 			archives[strings.ToLower(r.Group)] = true
 		}
-		if between(r.At, start, end) {
+		if !r.Repo.fork && between(r.At, start, end) {
 			closed++
 		}
 	}
 	quiet := 0
 	for name := range past {
-		if own(name) && !now[name] && !archives[name] {
+		if archivesReady && own(name) && !now[name] && !archives[name] {
 			quiet++
 		}
 	}
@@ -81,7 +82,11 @@ func addRepositorySignals(list *cardList, stats map[string]any, current, previou
 			life = append(life, pair{value.label, value.count})
 		}
 	}
-	list.bars("repo_lifecycle", "Your repositories", life, "Quiet means prior-year work and no visible work this year")
+	caption := ""
+	if quiet > 0 {
+		caption = "Quiet means prior-year work and no visible work this year"
+	}
+	list.bars("repo_lifecycle", "Your repositories", life, caption)
 
 	outside, licensed, newOrgs := map[string]bool{}, map[string]bool{}, map[string]bool{}
 	events := 0
@@ -101,8 +106,8 @@ func addRepositorySignals(list *cardList, stats map[string]any, current, previou
 				licensed[name] = true
 			}
 		}
-		if len(past) > 0 && r.Repo.ownerType == "Organization" && !previousOrgs[owner] {
-			newOrgs[owner] = true
+		if len(previousOrgs) > 0 && r.Repo.ownerType == "Organization" && r.Repo.ownerID != "" && !previousOrgs[r.Repo.ownerID] {
+			newOrgs[r.Repo.ownerID] = true
 		}
 	}
 	if len(outside) > 0 {
@@ -113,10 +118,10 @@ func addRepositorySignals(list *cardList, stats map[string]any, current, previou
 			stats["licensed_public_repositories"] = len(licensed)
 			items = append(items, pair{"Licensed public repositories", len(licensed)})
 		}
-		list.bars("outside_repos", "Beyond your own repos", items, "")
+		list.bars("outside_repos", "Beyond your personal repos", items, "")
 	}
 	if len(newOrgs) > 0 {
 		stats["new_orgs_in_activity"] = len(newOrgs)
-		list.metric("new_org_work", "New orgs in your work", len(newOrgs), "With visible work this year and none in your previous year")
+		list.metric("new_org_work", "New in your recorded org work", len(newOrgs), "Present in this year’s fetched code activity and absent from the prior-year data")
 	}
 }

@@ -14,7 +14,7 @@ const ghViewer = "query { viewer { id login } }"
 const pageInfo = "pageInfo { hasNextPage endCursor }"
 const ghAuthor = "author { __typename login }"
 const ghReview = "id submittedAt state " + ghAuthor
-const ghRepo = "nameWithOwner owner { __typename } visibility licenseInfo { spdxId }"
+const ghRepo = "nameWithOwner owner { __typename id } visibility licenseInfo { spdxId }"
 const ghPR = "id createdAt updatedAt mergedAt title repository { " + ghRepo + " } " + ghAuthor
 
 func ghActor(n object) string {
@@ -314,7 +314,9 @@ func ghConnection(a *api, year int, loc *time.Location, cache responseCache, iss
 	for _, list := range commits {
 		out.Rows = append(out.Rows, list...)
 	}
-	out.Rows = append(out.Rows, ghRepositoryLifecycle(a, login, start, end)...)
+	lifecycle, archivesReady := ghRepositoryLifecycle(a, login, start, end)
+	out.Rows = append(out.Rows, lifecycle...)
+	out.ArchiveInventoryReady = archivesReady
 	return out, nil
 }
 
