@@ -38,7 +38,18 @@ offline and every card exports at 1080 × 1350.
 The commands below use a recent [GitHub CLI with `gh skill`](https://cli.github.com/manual/gh_skill_install).
 Each installs the same [Agent Skills package](skills/year-in-diff/SKILL.md).
 Use the command for your agent and put the release executable on your PATH.
-Each platform bundle also contains the complete skill for local installation.
+For an installation with the executable already bundled, extract the platform
+ZIP directly into the agent's personal skill directory.
+
+| Agent | Extract into |
+| --- | --- |
+| Codex, Gemini CLI, OpenCode | `~/.agents/skills/` |
+| Claude Code | `~/.claude/skills/` |
+| Copilot CLI and VS Code | `~/.copilot/skills/` |
+
+The archive creates a `year-in-diff/` folder with `SKILL.md` and its executable
+under `bin/`. On macOS or Linux, use `chmod u+x` on the official executable if
+a skill installer copies it without its execute permission.
 
 <details open>
 <summary><strong>Codex and ChatGPT desktop</strong></summary>
