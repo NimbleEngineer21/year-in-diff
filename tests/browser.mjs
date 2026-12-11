@@ -79,8 +79,42 @@ try {
   await page.setViewportSize({ width: 390, height: 844 });
   assert.ok(await page.getByRole("button", { name: "Download PNG" }).isVisible());
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390);
+
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, "canShare", {
+      value: ({ files }) => files.length === 1 && files[0].type === "image/png"
+    });
+    Object.defineProperty(navigator, "share", {
+      value: async ({ files }) => {
+        const [image] = files;
+        window.shareTestResult = { name: image.name, type: image.type, size: image.size };
+      }
+    });
+  });
+  await page.goto(pathToFileURL(path.join(folder, "demo.html")).href);
+  const sharing = page.getByRole("group", { name: "Share this card" });
+  assert.ok(!(await sharing.isVisible()), "Sharing destinations belong on the share card");
+  await page.getByRole("button", { name: "Share card", exact: true }).click();
+  await sharing.waitFor({ state: "visible" });
+  for (const [label, href] of Object.entries({
+    LinkedIn: "https://www.linkedin.com/feed/",
+    Facebook: "https://www.facebook.com/",
+    Instagram: "https://www.instagram.com/"
+  })) {
+    const link = sharing.getByRole("link", { name: label, exact: true });
+    assert.equal(await link.getAttribute("href"), href);
+    assert.equal(await link.getAttribute("rel"), "noopener noreferrer");
+  }
+  await sharing.getByRole("button", { name: "Share image" }).click();
+  await page.waitForFunction(() => Boolean(window.shareTestResult));
+  const shared = await page.evaluate(() => window.shareTestResult);
+  assert.equal(shared.name, "year-in-diff-2026-share.png");
+  assert.equal(shared.type, "image/png");
+  assert.ok(shared.size >= 5000);
+  await page.getByRole("button", { name: "Previous card" }).click();
+  assert.ok(!(await sharing.isVisible()));
   assert.deepEqual(faults, []);
-  console.log("Demo, zero series, long labels, XSS, offline PNGs, and quiz autoplay passed.");
+  console.log("Demo, zero series, long labels, XSS, PNGs, quiz autoplay, and sharing passed.");
 } finally {
   await browser.close();
 }

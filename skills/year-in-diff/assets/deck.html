@@ -39,7 +39,12 @@
   #quiz { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; border: 0;
     padding: 0; margin: 0; min-width: 0; }
   #quiz legend { margin-bottom: 7px; font-size: .84rem; font-weight: 650; }
-  #quiz[hidden], [hidden] { display: none; }
+  #sharing { display: grid; gap: 9px; padding-top: 12px; border-top: 1px solid #b2b2ca; }
+  #sharing p { margin: 0; font-size: .85rem; color: #464260; }
+  #sharing a { color: #32247c; font-size: .85rem; font-weight: 650; padding-block: 5px;
+    text-underline-offset: .17em; }
+  #sharing a:focus-visible { outline: 3px solid #4e35f0; outline-offset: 3px; }
+  #quiz[hidden], #sharing[hidden], [hidden] { display: none; }
   .key-help { font-size: .8rem; color: #4f4d72; margin-top: 2px; }
   @media (max-width: 660px) {
     .shell { width: calc(100% - 28px); }
@@ -72,6 +77,15 @@
         <button id="copy">Copy PNG</button>
         <button id="download" class="primary">Download PNG</button>
       </div>
+      <div id="sharing" role="group" aria-label="Share this card" hidden>
+        <div class="row" id="native-share-row" hidden><button id="share-image">Share image</button></div>
+        <p>Download the PNG, then attach it to your post.</p>
+        <div class="row">
+          <a href="https://www.linkedin.com/feed/" target="_blank" rel="noopener noreferrer">LinkedIn</a>
+          <a href="https://www.facebook.com/" target="_blank" rel="noopener noreferrer">Facebook</a>
+          <a href="https://www.instagram.com/" target="_blank" rel="noopener noreferrer">Instagram</a>
+        </div>
+      </div>
       <p id="status" role="status"></p>
       <div class="key-help">Use ← and → to move through the deck.</div>
     </aside>
@@ -101,6 +115,8 @@ const sharesAt = deck.cards.findIndex(card => card.layout === "share");
 let index = 0;
 let autoplay = false;
 let timer = null;
+let shareImage = null;
+let preparingShareImage = false;
 
 function svg(parent, tag, attrs = {}) {
   const node = document.createElementNS(NS, tag);
@@ -326,6 +342,8 @@ function show(to, keepStatus = false) {
   $("prev").disabled = index === 0;
   $("next").disabled = index === deck.cards.length - 1;
   $("progress").firstElementChild.style.width = (index + 1) / deck.cards.length * 100 + "%";
+  $("sharing").hidden = card.layout !== "share";
+  if (!$("sharing").hidden) prepareShareImage();
   quiz.hidden = card.layout !== "quiz";
   [...quiz.querySelectorAll("button")].forEach(button => button.remove());
   if (!quiz.hidden) {
@@ -343,6 +361,10 @@ function show(to, keepStatus = false) {
   }
   if (!keepStatus) $("status").textContent = "";
   schedule();
+}
+
+function filename(card = deck.cards[index]) {
+  return `year-in-diff-${deck.year}-${card.id}.png`;
 }
 
 function asPng() {
@@ -370,15 +392,41 @@ function asPng() {
   });
 }
 
+async function prepareShareImage() {
+  if (shareImage || preparingShareImage || !navigator.share || !navigator.canShare) return;
+  preparingShareImage = true;
+  try {
+    const name = filename();
+    const image = new File([await asPng()], name, {type: "image/png"});
+    if (navigator.canShare({files: [image]})) {
+      shareImage = image;
+      $("native-share-row").hidden = false;
+    }
+  } catch {
+    // The PNG download and the platform links remain available.
+  } finally {
+    preparingShareImage = false;
+  }
+}
+
+$("share-image").addEventListener("click", async () => {
+  if (!shareImage) return;
+  try {
+    await navigator.share({files: [shareImage]});
+  } catch (error) {
+    if (error.name !== "AbortError") $("status").textContent = "Use Download PNG to attach the image yourself.";
+  }
+});
+
 $("download").addEventListener("click", async () => {
-  const filename = `year-in-diff-${deck.year}-${deck.cards[index].id}.png`;
+  const name = filename();
   try {
     const link = document.createElement("a");
-    link.download = filename;
+    link.download = name;
     link.href = URL.createObjectURL(await asPng());
     link.click();
     setTimeout(() => URL.revokeObjectURL(link.href), 30000);
-    $("status").textContent = "Downloaded " + filename + ".";
+    $("status").textContent = "Downloaded " + name + ".";
   } catch {
     $("status").textContent = "PNG export failed. Try opening the deck in Chromium, Firefox, or Safari.";
   }

@@ -26,8 +26,10 @@ python3 skills/year-in-diff/scripts/recap.py --demo
 
 Open the HTML path it prints. Use the arrows to step through the cards or
 select **Autoplay**. Choose **Share card** to jump to the portrait recap,
-then **Copy PNG** or **Download PNG**. The demo works offline with no setup,
-and every card exports at 1080 × 1350.
+then **Copy PNG** or **Download PNG**. On browsers that support file sharing,
+**Share image** opens your device's share menu. You can also open LinkedIn,
+Facebook, or Instagram and attach the saved PNG to your post. The demo works
+offline and every card exports at 1080 × 1350.
 
 ## Install the skill
 
@@ -36,13 +38,15 @@ Each installs the same [Agent Skills package](skills/year-in-diff/SKILL.md).
 Use the command for the agent you run.
 
 <details open>
-<summary><strong>Codex</strong></summary>
+<summary><strong>Codex and ChatGPT desktop</strong></summary>
 
 ```sh
 gh skill install NimbleEngineer21/year-in-diff year-in-diff --agent codex --scope user
 ```
 
-Type `$year-in-diff` and ask to show the demo. [Codex skill setup](https://learn.chatgpt.com/docs/build-skills).
+In Codex, type `$year-in-diff` and ask to show the demo. In a ChatGPT desktop
+session that can use local skills, look for `@year-in-diff`.
+[Local skill setup](https://learn.chatgpt.com/docs/build-skills).
 
 </details>
 
@@ -95,9 +99,23 @@ Ask OpenCode to load `year-in-diff` and show the demo. [OpenCode skill setup](ht
 
 </details>
 
-For a chat interface that can’t load a local skill, run the scripts yourself
-and use the [copy-paste prompt](examples/chatbot-prompt.md). Python’s standard
-library powers the skill on macOS, Linux, and Windows.
+### ChatGPT or Claude chat
+
+Run the scripts locally and use the [copy-paste prompt](examples/chatbot-prompt.md)
+with your `summary.json`. This works in an ordinary chat and keeps your
+provider credentials on your machine. Python’s standard library powers the
+skill on macOS, Linux, and Windows.
+
+If your chat workspace offers skill uploads, make a ZIP from a Git checkout
+of this repository. It contains the same skill as the commands above.
+
+```sh
+git archive --format=zip --output=year-in-diff.zip HEAD:skills
+```
+
+Upload it through your chat app's Skills or Plugins settings. Ask for the
+synthetic demo, or run live collection locally and give the chat only your
+reviewed summary. [ChatGPT workspace skills](https://help.openai.com/en/articles/20001066-skills-in-chatgpt) · [Claude custom skills](https://support.claude.com/en/articles/12512180-use-skills-in-claude).
 
 ## Make it yours
 
@@ -115,6 +133,11 @@ The deck adapts to the data it finds. Browse the [card catalog](skills/year-in-d
 for examples ranging from a review duet to a three-line poem. A local HTML deck
 and ASCII file work without an agent. With an agent, the same computed summary
 drives the choice of cards and their quips.
+
+GitHub totals combine visible work from your personal repositories and
+every organization your token can access. An optional percentile uses the
+single organization you name. Each tracker or docs provider uses one configured
+account, site, or workspace per run.
 
 ## Your data
 

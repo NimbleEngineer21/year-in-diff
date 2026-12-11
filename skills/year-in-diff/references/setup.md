@@ -47,6 +47,12 @@ labels. `--org LOGIN` in full mode queries accessible org membership and PRs,
 computes the viewer's percentile in memory, and retains only that percentile.
 Exports contain no credentials.
 
+GitHub totals include visible personal repositories and every organization
+accessible to the active GitHub credential. Repository identity includes its
+owner, so two organizations can each have a repository called `tools`.
+`--org LOGIN` applies only to that run's percentile. Each tracker or docs
+adapter connects to one configured account, site, or workspace per run.
+
 GitHub search uses weekly windows and four workers. An open result expires
 within 12 hours and is refreshed when its window closes. A closed window
 stays fresh until 14 days after close. Historical windows first fetched after

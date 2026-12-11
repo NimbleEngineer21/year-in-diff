@@ -116,6 +116,17 @@ class Math(unittest.TestCase):
         stats = analyze([row], 2026, {"jira": "me"}, tz=timezone.utc)["stats"]
         self.assertEqual(stats["tickets_done"], 1)
 
+    def test_github_combines_repositories_across_organizations_without_merging_names(self):
+        at = "2026-05-03T01:00:00Z"
+        rows = [self.row("pr", "first", at, group="org-one/tools"),
+                self.row("pr", "second", at, group="org-two/tools")]
+        summary = analyze(rows, 2026, {"github": "me"}, tz=timezone.utc, org_percentile=75)
+        cards = {card["id"]: card for card in summary["cards"]}
+        self.assertEqual(summary["stats"]["prs"], 2)
+        self.assertEqual(cards["repo_range"]["value"], 2)
+        self.assertEqual(cards["top_repos"]["items"], [("Repository A", 1), ("Repository B", 1)])
+        self.assertEqual(cards["percentile"]["value"], "75th")
+
     def test_default_share_has_no_private_label_or_chronotype(self):
         row = self.row("commit", "c", "2026-02-01T02:00:00Z", group="company/secret")
         result = analyze([row], 2026, {"github": "me"}, tz=timezone.utc, chronotype=True,
