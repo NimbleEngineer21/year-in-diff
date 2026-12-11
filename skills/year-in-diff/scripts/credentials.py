@@ -2,13 +2,16 @@
 
 import base64
 import ctypes
+import json
 import os
 import re
 import shutil
 import stat
 import subprocess
 import sys
+import tempfile
 from ctypes import wintypes
+from pathlib import Path
 
 from core import DATA_HOME, write_json
 
@@ -94,32 +97,45 @@ def keychain(provider, value=None):
     return result.stdout.strip() if value is None else True
 
 
-def read_config():
-    import json
-
+def read_config(strict=False):
     try:
         if CONFIG.is_symlink() or (os.name != "nt" and stat.S_IMODE(CONFIG.stat().st_mode) & 0o077):
-            return {}
-        if os.name == "nt" and not secure_windows_file(CONFIG):
-            return {}
+            raise OSError("Insecure credential file.")
+        if os.name == "nt" and CONFIG.exists() and not secure_windows_file(CONFIG):
+            raise OSError("Insecure credential file.")
         with CONFIG.open(encoding="utf-8") as file:
             value = json.load(file)
-        return value if isinstance(value, dict) else {}
+        if not isinstance(value, dict):
+            raise ValueError("Invalid credential file.")
+        return value
+    except FileNotFoundError:
+        return {}
     except (OSError, ValueError):
+        if strict:
+            raise OSError("The credential file exists but could not be read safely.") from None
         return {}
 
 
-def secure_windows_file(path):
-    # Discard inherited access and grant the current principal access.
-    # No secret is passed to this process. Use PowerShell only for ACLs.
+def secure_windows_file(path, enforce=False):
     script = (
-        "$ErrorActionPreference='Stop'; $p=[Console]::In.ReadLine(); "
+        "$ErrorActionPreference='Stop'; [Console]::InputEncoding=[Text.Encoding]::UTF8; "
+        "$p=[Console]::In.ReadLine(); "
         "$owner=[Security.Principal.WindowsIdentity]::GetCurrent().User; "
-        "$acl=New-Object Security.AccessControl.FileSecurity; $acl.SetOwner($owner); "
-        "$acl.SetAccessRuleProtection($true,$false); "
-        "$rule=New-Object Security.AccessControl.FileSystemAccessRule($owner,'FullControl','Allow'); "
-        "$acl.AddAccessRule($rule); Set-Acl -LiteralPath $p -AclObject $acl"
     )
+    if enforce:
+        script += (
+            "$acl=New-Object Security.AccessControl.FileSecurity; $acl.SetOwner($owner); "
+            "$acl.SetAccessRuleProtection($true,$false); "
+            "$rule=New-Object Security.AccessControl.FileSystemAccessRule($owner,'FullControl','Allow'); "
+            "$acl.AddAccessRule($rule); Set-Acl -LiteralPath $p -AclObject $acl"
+        )
+    else:
+        script += (
+            "$acl=Get-Acl -LiteralPath $p; $sid=[Security.Principal.SecurityIdentifier]; "
+            "if (!$acl.AreAccessRulesProtected -or $acl.GetOwner($sid) -ne $owner) { exit 1 }; "
+            "foreach ($rule in $acl.GetAccessRules($true,$true,$sid)) { "
+            "if ($rule.AccessControlType -eq 'Allow' -and $rule.IdentityReference -ne $owner) { exit 1 } }"
+        )
     result = command(["powershell.exe", "-NoProfile", "-NonInteractive", "-Command", script],
                      str(path) + "\n")
     return bool(result and result.returncode == 0)
@@ -128,22 +144,21 @@ def secure_windows_file(path):
 def store_token(provider, value):
     if keychain(provider, value):
         return "OS credential store"
-    config = read_config()
-    if CONFIG.exists() and (CONFIG.is_symlink() or not config):
-        # Refuse to replace a potentially insecure or corrupt existing file
-        # with new plaintext. An empty secure file can be removed by its owner.
-        raise OSError("The credential file exists but could not be read safely.")
+    config = read_config(strict=True)
     config[provider] = value
     if os.name == "nt":
         CONFIG.parent.mkdir(parents=True, exist_ok=True)
-        # Apply the explicit ACL before writing data, including for new files.
-        with CONFIG.open("a", encoding="utf-8"):
-            pass
-        if not secure_windows_file(CONFIG):
-            raise OSError("Could not restrict the credential file to your Windows account.")
-        import json
-        with CONFIG.open("w", encoding="utf-8") as file:
-            json.dump(config, file, indent=2)
+        fd, name = tempfile.mkstemp(dir=CONFIG.parent)
+        os.close(fd)
+        pending = Path(name)
+        try:
+            if not secure_windows_file(pending, enforce=True):
+                raise OSError("Could not restrict the credential file to your Windows account.")
+            with pending.open("w", encoding="utf-8") as file:
+                json.dump(config, file, indent=2)
+            pending.replace(CONFIG)
+        finally:
+            pending.unlink(missing_ok=True)
     else:
         write_json(CONFIG, config)
     return str(CONFIG)

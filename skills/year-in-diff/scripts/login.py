@@ -34,7 +34,9 @@ def clipboard():
     if sys.platform == "win32":
         powershell = ["powershell.exe", "-NoProfile", "-NonInteractive", "-Command"]
         return (powershell + ["[Console]::OutputEncoding=[Text.Encoding]::UTF8; Get-Clipboard -Raw"],
-                powershell + ["Set-Clipboard -Value ([Console]::In.ReadToEnd())"], " ")
+                ["powershell.exe", "-NoProfile", "-NonInteractive", "-STA", "-Command",
+                 "$ErrorActionPreference='Stop'; Add-Type -AssemblyName System.Windows.Forms; "
+                 "[System.Windows.Forms.Clipboard]::Clear()"], "")
     if shutil.which("wl-paste") and shutil.which("wl-copy"):
         return ["wl-paste", "--no-newline"], ["wl-copy", "--clear"], ""
     if shutil.which("xclip"):
@@ -46,13 +48,12 @@ def clipboard():
 
 def validate(provider, secret):
     config = settings(provider)
-    client = Client(headers(provider, secret, config))
     # Login makes one request. It neither retries nor sends the token anywhere else.
     class OneRequest(Client):
         def request(self, url, **kwargs):
             return super().request(url, **{**kwargs, "attempts": 1})
 
-    probe = OneRequest(client.headers)
+    probe = OneRequest(headers(provider, secret, config))
     if provider == "github":
         return bool(probe.graphql(github.URL, github.VIEWER)["viewer"])
     if provider == "jira":
