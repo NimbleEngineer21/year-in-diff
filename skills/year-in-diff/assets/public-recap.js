@@ -6,24 +6,33 @@
   const player = $("deck-player");
   const formStatus = $("public-status");
   const shareInput = $("public-link");
+  const duetButton = $("public-duet");
+  const duetStatus = $("public-duet-status");
   const defaultTitle = document.title;
   const sessionCards = new Map();
   const apiRoot = "https://api.github.com";
+  const repoURL = /^https:\/\/api\.github\.com\/repos\/([a-z0-9-]+)\/([a-z0-9_.-]+)$/i;
   const storySampleSize = 50;
+  const duetSampleSize = 4;
+  const reviewStates = new Set(["APPROVED", "CHANGES_REQUESTED", "COMMENTED", "DISMISSED"]);
   let pending = null;
+  let pendingDuet = null;
+  let activeDuet = null;
+  let requestedDuet = "";
 
   function githubLogin(value) {
     const login = value.trim().replace(/^@/, "");
     return /^(?!.*--)[a-z\d](?:[a-z\d-]{0,37}[a-z\d])?$/i.test(login) ? login : "";
   }
 
-  function cardURL(login, year) {
+  function cardURL(login, year, partner) {
     const url = new URL(location.href);
     url.search = "";
     url.hash = "";
     if (login) {
       url.searchParams.set("u", login.toLowerCase());
       url.searchParams.set("y", String(year));
+      if (partner) url.searchParams.set("duet", partner.toLowerCase());
     }
     return url;
   }
@@ -62,7 +71,7 @@
     let outside = 0;
     let comeback = null;
     for (const item of items) {
-      const match = /^https:\/\/api\.github\.com\/repos\/([a-z0-9-]+)\/([a-z0-9_.-]+)$/i.exec(item?.repository_url);
+      const match = repoURL.exec(item?.repository_url);
       const opened = new Date(item?.created_at);
       const validDate = opened.getUTCFullYear() === year;
       if (validDate) months[opened.getUTCMonth()]++;
@@ -85,6 +94,86 @@
     }
     const ranked = [...repositories.values()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
     return {ranked, outside, months, comeback};
+  }
+
+  function reviewPaths(items, author, limit) {
+    const paths = new Set();
+    for (const item of items) {
+      const repo = repoURL.exec(item?.repository_url);
+      if (!repo || repo[2] === "." || repo[2] === ".." || typeof item?.user?.login !== "string" ||
+          item.user.login.toLowerCase() !== author.toLowerCase() ||
+          !Number.isSafeInteger(item.number) || item.number < 1) continue;
+      paths.add(`/repos/${repo[1]}/${repo[2]}/pulls/${item.number}/reviews?per_page=30`);
+      if (paths.size >= limit) break;
+    }
+    return [...paths];
+  }
+
+  async function reviewCounts(paths, year, signal) {
+    const results = await Promise.allSettled(paths.map(path => github(path, signal)));
+    signal.throwIfAborted();
+    const counts = new Map();
+    const errors = [];
+    for (const result of results) {
+      if (result.status === "rejected") {
+        errors.push(result.reason);
+        continue;
+      }
+      if (!Array.isArray(result.value)) {
+        errors.push(new Error("GitHub didn’t return public review records."));
+        continue;
+      }
+      const reviewers = new Map();
+      for (const review of result.value) {
+        if (review?.user?.type !== "User" || typeof review.user.login !== "string" ||
+            !reviewStates.has(review.state) || new Date(review.submitted_at).getUTCFullYear() !== year) continue;
+        const login = githubLogin(review.user.login);
+        if (login) reviewers.set(login.toLowerCase(), login);
+      }
+      // Count PRs reviewed by each account, once per PR even after re-review.
+      for (const [key, login] of reviewers) {
+        counts.set(key, {login, count: (counts.get(key)?.count ?? 0) + 1});
+      }
+    }
+    return {counts, errors};
+  }
+
+  async function sampledReviews(author, reviewer, year, limit, signal) {
+    const query = `is:pr author:${author} reviewed-by:${reviewer} created:<=${year}-12-31 updated:>=${year}-01-01`;
+    const result = await searchPulls(query, limit, signal);
+    if (!Array.isArray(result?.items)) throw new Error("GitHub didn’t return public pull requests.");
+    const {counts, errors} = await reviewCounts(reviewPaths(result.items, author, limit), year, signal);
+    return {count: counts.get(reviewer.toLowerCase())?.count ?? 0, errors};
+  }
+
+  async function findReviewDuet(rec, partner, signal) {
+    if (partner) {
+      const [incoming, outgoing] = await Promise.all([
+        sampledReviews(rec.login, partner, rec.year, duetSampleSize, signal),
+        sampledReviews(partner, rec.login, rec.year, duetSampleSize, signal)
+      ]);
+      if (incoming.count && outgoing.count) return {partner, given: outgoing.count, received: incoming.count};
+      const error = [...incoming.errors, ...outgoing.errors][0];
+      if (error) throw error;
+      return null;
+    }
+    const inbound = await reviewCounts(rec.duetPulls, rec.year, signal);
+    inbound.counts.delete(rec.login.toLowerCase());
+    const candidates = [...inbound.counts.values()]
+      .sort((a, b) => b.count - a.count || a.login.localeCompare(b.login)).slice(0, 2);
+    const reciprocal = await Promise.allSettled(candidates.map(async peer => {
+      const outbound = await sampledReviews(peer.login, rec.login, rec.year, 2, signal);
+      if (!outbound.count && outbound.errors.length) throw outbound.errors[0];
+      return outbound.count ? {partner: peer.login, given: outbound.count, received: peer.count} : null;
+    }));
+    signal.throwIfAborted();
+    const matches = reciprocal.flatMap(result => result.status === "fulfilled" && result.value ? [result.value] : []);
+    matches.sort((a, b) => Math.min(b.given, b.received) - Math.min(a.given, a.received) ||
+      (b.given + b.received) - (a.given + a.received) || a.partner.localeCompare(b.partner));
+    if (matches.length) return matches[0];
+    const error = reciprocal.find(result => result.status === "rejected")?.reason ?? inbound.errors[0];
+    if (error) throw error;
+    return null;
   }
 
   function makeStory({profile, year, opened, pullCount, mergedCount, partial}) {
@@ -156,9 +245,11 @@
     }
     const partial = pullCount === null || mergedCount === null ||
       Boolean(opened.value?.incomplete_results || merged.value?.incomplete_results);
+    const duetItems = [opened.value, merged.value].flatMap(value => Array.isArray(value?.items) ? value.items : []);
     return {
       login: canonical, year, partial,
-      cards: makeStory({profile, year, opened: opened.value, pullCount, mergedCount, partial})
+      cards: makeStory({profile, year, opened: opened.value, pullCount, mergedCount, partial}),
+      duetPulls: reviewPaths(duetItems, canonical, duetSampleSize)
     };
   }
 
@@ -172,6 +263,15 @@
   function showLookup() {
     pending?.abort();
     pending = null;
+    pendingDuet?.abort();
+    pendingDuet = null;
+    activeDuet = null;
+    requestedDuet = "";
+    duetButton.hidden = true;
+    duetButton.disabled = false;
+    duetButton.removeAttribute("aria-busy");
+    duetButton.textContent = "Find a review duet";
+    showDuetStatus("");
     setBusy(false, false);
     shell.classList.remove("showing-public");
     $("public-entry").hidden = false;
@@ -188,8 +288,9 @@
     }
   }
 
-  function showPublic(rec, shared) {
+  function showPublic(rec, shared, partner) {
     publicRecap = rec;
+    requestedDuet = partner ?? "";
     shell.classList.add("showing-public");
     $("public-entry").hidden = true;
     $("public-result-intro").hidden = false;
@@ -202,10 +303,71 @@
       ? "GitHub returned partial public results. Some activity may be missing."
       : `@${rec.login} · ${rec.year} public GitHub activity. This link refreshes from GitHub when opened.`;
     setStory(rec.cards, shared ? rec.cards.length - 1 : 0);
+    duetButton.hidden = !rec.duetPulls.length && !partner;
+    if (partner) openDuet(partner);
     if (!shared) player.focus();
   }
 
-  async function openPublic(login, year, shared) {
+  function showDuetStatus(message) {
+    duetStatus.textContent = message;
+  }
+
+  async function openDuet(partner) {
+    if (activeDuet) {
+      show(cards.indexOf(activeDuet));
+      player.focus();
+      return;
+    }
+    if (!publicRecap || pendingDuet) return;
+    const rec = publicRecap;
+    const current = cards[index];
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 10000);
+    pendingDuet = controller;
+    duetButton.disabled = true;
+    duetButton.setAttribute("aria-busy", "true");
+    showDuetStatus("Looking for two-way reviews on sampled public PRs…");
+    try {
+      const result = await findReviewDuet(rec, partner, controller.signal);
+      if (pendingDuet !== controller || publicRecap !== rec) return;
+      if (!result) {
+        showDuetStatus(partner ? `No two-way reviews with @${partner} showed up in the sampled public PRs.` :
+          "No two-way reviews showed up in the sampled public PRs.");
+        return;
+      }
+      const teammate = `@${result.partner}`;
+      const theme = rec.cards.at(-2)?.theme === 1 ? 2 : 1;
+      activeDuet = {
+        id: "review-duet", layout: "bars", title: "Review Duet",
+        items: [[`You reviewed ${teammate}`, result.given], [`${teammate} reviewed yours`, result.received]],
+        unit: "Sampled public PRs with a verified review", theme, motif: 3
+      };
+      const story = [...rec.cards.slice(0, -1), activeDuet, rec.cards.at(-1)];
+      const jump = cards[index] === current;
+      setStory(story, jump ? story.length - 2 : story.indexOf(cards[index]));
+      if (jump && !partner) player.focus();
+      duetButton.textContent = "Show review duet";
+      const url = cardURL(rec.login, rec.year, result.partner);
+      shareInput.value = url.href;
+      if (location.protocol !== "file:") history.replaceState(null, "", url);
+      showDuetStatus(jump ? "" : `Review Duet with ${teammate} is ready.`);
+    } catch (error) {
+      if (pendingDuet !== controller || publicRecap !== rec) return;
+      showDuetStatus(controller.signal.aborted ? "GitHub took too long to verify the duet. Try again." :
+        error instanceof TypeError || error instanceof SyntaxError
+          ? "Couldn’t verify the public reviews. Try again in a moment."
+          : error.message);
+    } finally {
+      clearTimeout(timeout);
+      if (pendingDuet === controller) {
+        pendingDuet = null;
+        duetButton.disabled = false;
+        duetButton.removeAttribute("aria-busy");
+      }
+    }
+  }
+
+  async function openPublic(login, year, shared, partner) {
     pending?.abort();
     const controller = new AbortController();
     pending = controller;
@@ -227,7 +389,7 @@
         if (shared) history.replaceState(null, "", url);
         else history.pushState(null, "", url);
       }
-      showPublic(rec, shared);
+      showPublic(rec, shared, partner);
     } catch (error) {
       if (pending !== controller) return;
       formStatus.textContent = controller.signal.aborted ? "GitHub took too long to reply. Try again." :
@@ -262,6 +424,8 @@
     input.focus();
   });
 
+  duetButton.addEventListener("click", () => openDuet(requestedDuet));
+
   $("share-public").addEventListener("click", async () => {
     if (location.protocol === "file:") {
       $("status").textContent = "Open the hosted page to share a link, or download the PNG here.";
@@ -291,13 +455,14 @@
     input.value = raw?.slice(0, 40) ?? "";
     if (raw === null) return;
     const login = githubLogin(raw);
+    const partner = githubLogin(params.get("duet") ?? "");
     const rawYear = params.get("y") ?? String(deck.year);
     const year = /^\d{4}$/.test(rawYear) ? Number(rawYear) : 0;
     if (!login || year < 2009 || year > Math.max(deck.year, new Date().getUTCFullYear())) {
       formStatus.textContent = "This card link is incomplete. Enter a GitHub username to make a new one.";
       return;
     }
-    openPublic(login, year, true);
+    openPublic(login, year, true, partner.toLowerCase() === login.toLowerCase() ? "" : partner);
   }
 
   form.hidden = false;

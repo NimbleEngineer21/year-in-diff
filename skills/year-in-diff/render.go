@@ -21,6 +21,24 @@ var deckTemplate string
 //go:embed assets/public-recap.js
 var publicRecapScript string
 
+//go:embed assets/social-preview.png
+var socialPreviewPNG []byte
+
+const socialPreviewFilename = "social-preview.png"
+
+// A static page receives no query parameters at build time. Leaving og:url
+// unset lets a chat crawler keep the username and year in the shared URL.
+const socialPreviewTags = `<meta property="og:type" content="website">
+<meta property="og:site_name" content="Year-End Diff">
+<meta property="og:title" content="Year-End Diff">
+<meta property="og:description" content="Open this public GitHub recap or make one for your own year in code.">
+<meta property="og:image" content="https://nimbleengineer21.github.io/year-in-diff/` + socialPreviewFilename + `">
+<meta property="og:image:alt" content="Year-End Diff and a sample recap card">
+<meta property="og:image:type" content="image/png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">`
+
 var motifs = []int{0, 10, 7, 20, 3, 13, 26, 8, 14, 5, 18, 2, 11, 21, 4, 29, 16, 24, 1, 17, 9, 15, 22, 12, 27, 6, 30, 25, 19, 23, 28, 31, 32, 33, 34, 35, 36, 37, 38, 39}
 var themes = []int{0, 2, 1, 4, 5, 3}
 var defaultOrder = []string{"totals", "workflow", "repo_comeback", "direct_pushes", "top_repos", "repo_lifecycle", "outside_repos", "new_org_work", "percentile", "chronotype", "quiz", "haiku", "taste_shift", "review_duet", "tickets_done", "commits", "commit_mix", "docs", "monthly", "archetype", "reviews_given", "code_twin", "peak_month"}
@@ -264,7 +282,7 @@ func renderDeck(s summary, out string, selected *selection, all bool) ([]card, e
 	if selected == nil && !all {
 		more = additionalCards(s, cards)
 	}
-	return cards, writeDeck(s, out, cards, more, false)
+	return cards, writeDeck(s, out, cards, more, false, "")
 }
 
 func additionalCards(s summary, highlights []card) []card {
@@ -292,7 +310,7 @@ func additionalCards(s summary, highlights []card) []card {
 	return more
 }
 
-func writeDeck(s summary, out string, cards, more []card, web bool) error {
+func writeDeck(s summary, out string, cards, more []card, web bool, coffee string) error {
 	data, err := json.Marshal(struct {
 		Year  int    `json:"year"`
 		Mode  string `json:"mode"`
@@ -304,13 +322,27 @@ func writeDeck(s summary, out string, cards, more []card, web bool) error {
 	}
 	pageClass := "shell"
 	publicScript := ""
+	previewTags := ""
+	coffeeSupport := ""
 	if web {
+		if strings.EqualFold(filepath.Base(out), socialPreviewFilename) {
+			return errors.New("web demo output path must differ from its social preview image")
+		}
+		if err := writePrivate(filepath.Join(filepath.Dir(out), socialPreviewFilename), socialPreviewPNG); err != nil {
+			return fmt.Errorf("write social preview: %w", err)
+		}
 		pageClass += " web-demo"
 		publicScript = "<script>\n" + publicRecapScript + "\n</script>"
+		previewTags = socialPreviewTags
+		if coffee != "" {
+			coffeeSupport = `<p id="coffee-support" hidden>Enjoyed your recap? <a href="https://ko-fi.com/` +
+				html.EscapeString(coffee) + `" rel="noreferrer">Buy me a coffee</a>.</p>`
+		}
 	}
 	// Replacer performs one pass so markers inside descriptions are left as data.
 	body := strings.NewReplacer("@@DATA@@", string(data), "@@FALLBACK@@", staticDeck(s, cards),
-		"@@SHELL@@", pageClass, "@@PUBLIC_RECAP@@", publicScript).Replace(deckTemplate)
+		"@@SHELL@@", pageClass, "@@PUBLIC_RECAP@@", publicScript,
+		"@@SOCIAL_PREVIEW@@", previewTags, "@@COFFEE_SUPPORT@@", coffeeSupport).Replace(deckTemplate)
 	return writePrivate(out, []byte(body))
 }
 

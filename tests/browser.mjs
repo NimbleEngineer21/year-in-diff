@@ -249,8 +249,17 @@ try {
   }
 
   const creator = await openPublicSite(publicSite);
+  const previewURL = await creator.locator('meta[property="og:image"]').getAttribute("content");
+  assert.equal(previewURL, "https://nimbleengineer21.github.io/year-in-diff/social-preview.png");
+  assert.equal(await creator.locator('meta[name="twitter:card"]').getAttribute("content"), "summary_large_image");
+  const previewPNG = await readFile(path.join(folder, "social-preview.png"));
+  assert.equal(previewPNG.subarray(1, 4).toString(), "PNG");
+  assert.equal(previewPNG.readUInt32BE(16), 1200);
+  assert.equal(previewPNG.readUInt32BE(20), 630);
   const creatorName = creator.getByRole("textbox", {name: "GitHub username"});
   const submit = creator.getByRole("button", {name: "Make my recap"});
+  const coffee = creator.getByRole("link", {name: "Buy me a coffee"});
+  assert.equal(await coffee.isVisible(), false);
   assert.equal(publicCalls.length, 0, "The landing page should wait for a username");
   await creatorName.fill("someone/else");
   await submit.click();
@@ -270,6 +279,7 @@ try {
   assert.ok(await hero.getByText("@NimbleEngineer21", {exact: true}).isVisible());
   assert.ok(await hero.getByText("9", {exact: true}).isVisible());
   assert.equal(await creator.locator("#counter").textContent(), "1 / 6");
+  assert.equal(await coffee.isVisible(), false);
   for (const title of ["Across the finish line", "Where your work landed", "The rhythm of your year", "Back in the rotation"]) {
     await creator.getByRole("button", {name: "Next card"}).click();
     await publicStage.getByRole("img", {name: title}).waitFor();
@@ -282,6 +292,8 @@ try {
   await publicStage.getByRole("img", {name: "2026 in diff"}).waitFor();
   assert.ok(await publicStage.getByText("Public PRs merged", {exact: true}).isVisible());
   assert.equal(await creator.locator("#counter").textContent(), "6 / 6");
+  assert.ok(await coffee.isVisible());
+  assert.equal(await coffee.getAttribute("href"), "https://ko-fi.com/fixture-support");
   await creator.getByRole("button", {name: "Share link"}).click();
   const sharedLink = `${publicSite}?u=nimbleengineer21&y=2026`;
   await creator.waitForFunction(link => window.copiedRecap === link, sharedLink);
@@ -299,6 +311,7 @@ try {
   assert.equal(await recipient.evaluate(() => document.documentElement.scrollWidth), 390);
   await recipient.getByRole("button", {name: "Replay recap"}).click();
   assert.equal(await recipient.locator("#counter").textContent(), "1 / 6");
+  assert.equal(await recipient.getByRole("link", {name: "Buy me a coffee"}).isVisible(), false);
   await recipient.locator("#stage").getByRole("img", {name: "Changes you put forward"}).waitFor();
   await recipient.getByRole("button", {name: "Make yours"}).click();
   const recipientName = recipient.getByRole("textbox", {name: "GitHub username"});

@@ -6,6 +6,7 @@
 <meta name="color-scheme" content="dark">
 <meta name="description" content="Year-End Diff turns pull requests, reviews, and repo comebacks into a shareable engineering recap.">
 <title>Year-End Diff</title>
+@@SOCIAL_PREVIEW@@
 <style>
   :root {
     color-scheme: dark;
@@ -91,6 +92,8 @@
   #sharing p, .control-footer p { margin: 0; font-size: .8rem; color: var(--muted); }
   #sharing a { color: var(--ink); font-size: .85rem; padding: 4px; text-underline-offset: .18em; }
   .control-footer #status { min-height: 1.3rem; margin-inline-start: auto; text-align: end; }
+  #coffee-support { margin: 10px 0 0; color: var(--muted); font-size: .8rem; text-align: center; }
+  #coffee-support a { color: inherit; text-underline-offset: .18em; }
   .web-intro { display: none; }
   .web-demo { width: min(calc(100% - 48px), 1110px); }
   .web-demo > header { border-bottom: 1px solid #e8ddff29; padding-bottom: 16px; margin-bottom: 28px; }
@@ -113,7 +116,9 @@
   #public-status { margin: 8px 0 0; font-size: .87rem; max-inline-size: none; }
   #public-status:empty { display: none; }
   #public-actions { margin-block: 13px 9px; }
-  #public-details { margin: 8px 0 0; color: var(--muted); font-size: .82rem; line-height: 1.45; }
+  #public-details, #public-duet-status { margin: 8px 0 0; color: var(--muted); font-size: .82rem; line-height: 1.45; }
+  #public-duet-status:empty { margin: 0; }
+  #public-duet { margin-top: 8px; }
   #public-link { margin-block: 9px; }
   #public-result-heading { overflow-wrap: anywhere; }
   @media (prefers-reduced-motion: no-preference) {
@@ -205,6 +210,8 @@
       </div>
       <input id="public-link" class="public-input" readonly aria-label="Public card link" hidden>
       <p id="public-details"></p>
+      <button id="public-duet" type="button" hidden>Find a review duet</button>
+      <p id="public-duet-status" role="status"></p>
     </div>
     <div class="row exports">
       <button id="copy">Copy PNG</button>
@@ -223,6 +230,7 @@
       <p class="keyboard-hint">Use ← and → to move.</p>
       <p id="status" role="status"></p>
     </div>
+    @@COFFEE_SUPPORT@@
   </div>
   </section>
 </main>
@@ -613,6 +621,8 @@ function show(to) {
   $("next").disabled = atEnd;
   $("encore").hidden = Boolean(publicRecap) || !atEnd || cards.length < 2;
   $("replay-public").hidden = !publicRecap || !atEnd || cards.length < 2;
+  const coffee = $("coffee-support");
+  if (coffee) coffee.hidden = !publicRecap || !atEnd;
   $("more").hidden = cards !== highlights || extraCards.length === 0;
   if (atEnd && autoplay) setAutoplay(false);
   [...progress.children].forEach((step, i) => {

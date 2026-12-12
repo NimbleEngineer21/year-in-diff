@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -15,6 +16,7 @@ import (
 )
 
 var version = "dev"
+var koFiHandle = regexp.MustCompile(`^[a-zA-Z0-9_-]+$`)
 
 func main() {
 	if err := run(os.Args[1:], os.Stdin, os.Stdout); err != nil {
@@ -42,18 +44,22 @@ func run(args []string, input io.Reader, output io.Writer) error {
 		f := flag.NewFlagSet("web-demo", flag.ContinueOnError)
 		year := f.Int("year", 2026, "Year to demonstrate")
 		out := f.String("output", "dist/index.html", "Static page output path")
+		coffee := f.String("ko-fi", "", "Ko-fi username to link below the final public recap card")
 		if err := f.Parse(args[1:]); err != nil {
 			return err
 		}
 		if f.NArg() != 0 || *year < 2009 || *year > time.Now().Year() {
 			return errors.New("choose a year from 2009 through this year")
 		}
+		if *coffee != "" && !koFiHandle.MatchString(*coffee) {
+			return errors.New("provide a Ko-fi username with --ko-fi")
+		}
 		s := demo(*year)
 		cards, err := choose(s, nil, false)
 		if err != nil {
 			return err
 		}
-		if err = writeDeck(s, *out, cards, additionalCards(s, cards), true); err != nil {
+		if err = writeDeck(s, *out, cards, additionalCards(s, cards), true, *coffee); err != nil {
 			return err
 		}
 		fmt.Fprintln(output, "Web demo", absolute(*out))

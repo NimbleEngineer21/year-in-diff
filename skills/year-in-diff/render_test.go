@@ -28,7 +28,7 @@ func TestBrowserFixtures(t *testing.T) {
 	}
 	build("demo", s, false)
 	build("catalog", s, true)
-	if err := run([]string{"web-demo", "--output", filepath.Join(dir, "site.html")}, strings.NewReader(""), os.Stdout); err != nil {
+	if err := run([]string{"web-demo", "--output", filepath.Join(dir, "site.html"), "--ko-fi", "fixture-support"}, strings.NewReader(""), os.Stdout); err != nil {
 		t.Fatal(err)
 	}
 	base := s

@@ -32,6 +32,7 @@ YID_FIXTURE_DIR="$PWD/output/decks" go -C skills/year-in-diff test -count=1 -run
 npm install --no-save --package-lock=false playwright@1.58.2
 npx playwright install chromium
 node tests/browser.mjs output/decks
+node tests/review-duet.mjs output/decks/site.html
 ```
 
 Node and Playwright are for browser verification. The tagged release workflow
@@ -43,13 +44,20 @@ the browser test to export the synthetic README frames.
 Build the public page from the source checkout.
 
 ```sh
-go -C skills/year-in-diff run . web-demo --output ../../dist/index.html
+go -C skills/year-in-diff run . web-demo --output ../../dist/index.html --ko-fi nimbleengineer21
 ```
 
 GitHub Pages serves the root of the `gh-pages` branch. Update that branch with
-the generated `index.html` and keep `.nojekyll`. Preserve the `CNAME` file
-GitHub creates when a custom domain is configured. Use the synthetic build for
-this branch and keep personal deck exports local.
+the generated `index.html` and `social-preview.png`. Keep `.nojekyll` and preserve
+the `CNAME` file GitHub creates when a custom domain is configured. Use the
+synthetic build for this branch and keep personal deck exports local.
+
+Slack and Discord read the preview title and image from the page's HTML head.
+The static image is shared by all recap links. The personalized recap loads in
+the browser when someone opens the link.
+
+`--ko-fi` adds a plain link below the final public recap card. For a fork,
+replace the username with the one in your public Ko-fi URL or omit the flag.
 
 ### Connect yearenddiff.com after registration
 

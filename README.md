@@ -21,7 +21,13 @@ Play it in your browser, revisit it in your terminal, or share a portrait PNG.
 Enter a GitHub username and choose **Make my recap**. Step through the cards
 with the arrows or tap the deck. **Share link** opens on the final recap when a
 recipient visits, with **Replay recap** for the whole story and **Make yours**
-to start their own. **Download PNG** saves the current card.
+to start their own. Slack and Discord can show a branded preview of the link.
+**Download PNG** saves the current card.
+
+Choose **Find a review duet** to look for a teammate you exchanged public PR
+reviews with. The lookup uses a bounded sample of public reviews from the
+recap year. When it finds a two-way exchange, the deck adds a card and
+**Share link** includes the duet.
 
 Build the standalone site from a checkout to run it locally.
 
