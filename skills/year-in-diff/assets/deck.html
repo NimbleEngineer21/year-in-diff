@@ -116,7 +116,6 @@
   #public-details { margin: 8px 0 0; color: var(--muted); font-size: .82rem; line-height: 1.45; }
   #public-link { margin-block: 9px; }
   #public-result-heading { overflow-wrap: anywhere; }
-  .showing-public :is(#progress, .controls, .keyboard-hint) { display: none; }
   @media (prefers-reduced-motion: no-preference) {
     .showing-public #stage > svg { animation: card-reveal .32s ease-out both; }
     @keyframes card-reveal {
@@ -156,13 +155,13 @@
   <aside class="web-intro">
     <div id="public-entry">
       <h1>A year of<br>changes.</h1>
-      <p>See what you shipped this year. Make a card from public GitHub activity in one step.</p>
+      <p>See what you shipped this year. Play and share your recap using public GitHub activity.</p>
       <form id="public-form" hidden>
         <div class="public-field">
           <label for="github-username">GitHub username</label>
           <input id="github-username" class="public-input" name="username" type="text" placeholder="octocat" maxlength="40"
                  required autocapitalize="none" autocomplete="off" spellcheck="false" aria-describedby="public-status">
-          <button class="primary" id="create-card" type="submit">Make my card</button>
+          <button class="primary" id="create-card" type="submit">Make my recap</button>
         </div>
         <p id="public-status" role="status"></p>
       </form>
@@ -183,14 +182,6 @@
     <fieldset id="quiz" aria-label="Quiz answers" hidden><legend class="sr-only">Choose an answer</legend></fieldset>
   </div>
   <div id="deck-controls" hidden>
-    <div id="public-actions" hidden>
-      <div class="row">
-        <button class="primary" id="share-public">Share link</button>
-        <button id="make-yours">Make yours</button>
-      </div>
-      <input id="public-link" class="public-input" readonly aria-label="Public card link" hidden>
-      <p id="public-details"></p>
-    </div>
     <nav class="controls" aria-label="Deck controls">
       <div class="row paging">
         <button id="prev" aria-label="Previous card" aria-keyshortcuts="ArrowLeft">←</button>
@@ -205,6 +196,15 @@
     <div id="encore" hidden>
       <button id="replay">Replay highlights</button>
       <button id="more" hidden>Show me more</button>
+    </div>
+    <div id="public-actions" hidden>
+      <div class="row">
+        <button class="primary" id="share-public">Share link</button>
+        <button id="make-yours">Make yours</button>
+        <button id="replay-public" hidden>Replay recap</button>
+      </div>
+      <input id="public-link" class="public-input" readonly aria-label="Public card link" hidden>
+      <p id="public-details"></p>
     </div>
     <div class="row exports">
       <button id="copy">Copy PNG</button>
@@ -442,7 +442,7 @@ function background(root, card, base, color, accent) {
         {mono: true, fill: accent, weight: 800});
   label(root, publicRecap ? "Year-End Diff · Public GitHub" : deck.mode === "demo" ? "Year-End Diff · Demo data" : "Year-End Diff",
         92, 1256, 540, 27, {fill: INK, weight: 650});
-  if (card.private || card.layout === "share") {
+  if (publicRecap || card.private || card.layout === "share") {
     label(root, card.private ? "Private card" : String(publicRecap?.year ?? deck.year), 738, 1256, 250, 27,
           {right: true, fill: accent});
   }
@@ -454,14 +454,18 @@ function renderCard() {
   const family = motifs[card.motif % motifs.length];
   const variant = Math.floor(card.motif / motifs.length);
   const description = publicRecap
-    ? [card.title, `@${publicRecap.login}, ${publicRecap.year}`, ...card.items.map(([name, value]) => `${name} ${value}`)].join(". ")
+    ? [card.title, `@${publicRecap.login}, ${publicRecap.year}`,
+        card.value == null ? card.unit : `${card.value} ${card.unit}`,
+        ...(card.items ?? []).map(([name, value]) => `${name} ${value}`),
+        ...(card.bins ?? []).map((value, month) => value ? `Month ${month + 1} had ${value} openings` : "").filter(Boolean)]
+        .filter(Boolean).join(". ")
     : card.title;
   stage.replaceChildren();
   const root = svg(stage, "svg", { xmlns: NS, viewBox: `0 0 ${W} ${H}`, width: W, height: H, overflow: "hidden",
     role: "img", "aria-label": description, "data-motif": `${family}-${variant}`, "data-theme": card.theme });
   background(root, card, base, color, accent);
   const X = 92, WIDTH = 896;
-  if (publicRecap) {
+  if (publicRecap && card.layout === "share") {
     heading(root, card.title, X, 277, WIDTH, 88, 2, {weight: 780});
     const [[heroLabel, heroNumber], ...supporting] = card.items;
     const display = value => typeof value === "number" ? decimal.format(value) : value;
@@ -607,7 +611,8 @@ function show(to) {
   $("counter").dataset.total = cards.length;
   $("prev").disabled = index === 0;
   $("next").disabled = atEnd;
-  $("encore").hidden = !atEnd || cards.length < 2;
+  $("encore").hidden = Boolean(publicRecap) || !atEnd || cards.length < 2;
+  $("replay-public").hidden = !publicRecap || !atEnd || cards.length < 2;
   $("more").hidden = cards !== highlights || extraCards.length === 0;
   if (atEnd && autoplay) setAutoplay(false);
   [...progress.children].forEach((step, i) => {
@@ -651,7 +656,10 @@ function show(to) {
 }
 
 function filename(card = cards[index]) {
-  if (publicRecap) return `year-end-diff-${publicRecap.login.toLowerCase()}-${publicRecap.year}.png`;
+  if (publicRecap) {
+    const suffix = card.layout === "share" ? "" : `-${card.id}`;
+    return `year-end-diff-${publicRecap.login.toLowerCase()}-${publicRecap.year}${suffix}.png`;
+  }
   return `year-in-diff-${deck.year}-${card.id}.png`;
 }
 
@@ -751,6 +759,10 @@ $("replay").addEventListener("click", () => {
   setStory(highlights, 0);
   $("deck-player").focus();
 });
+$("replay-public").addEventListener("click", () => {
+  show(0);
+  $("deck-player").focus();
+});
 $("start-demo").hidden = false;
 $("start-demo").addEventListener("click", () => {
   if (index >= cards.length - 1) show(0);
@@ -760,7 +772,7 @@ $("start-demo").addEventListener("click", () => {
 });
 document.addEventListener("keydown", event => {
   if (event.altKey || event.metaKey || event.ctrlKey || event.repeat) return;
-  if (event.target instanceof HTMLInputElement || publicRecap) return;
+  if (event.target instanceof HTMLInputElement) return;
   if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
     event.preventDefault();
     show(index + (event.key === "ArrowLeft" ? -1 : 1));

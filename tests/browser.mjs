@@ -234,9 +234,12 @@ try {
         }
         if (query.includes("author:octocat ")) return route.fulfill({status: 429, json: {}});
         assert.equal(query, "is:pr author:NimbleEngineer21 created:2026-01-01..2026-12-31");
-        return route.fulfill({json: {total_count: 2, incomplete_results: false, items: [
-          {repository_url: "https://api.github.com/repos/NimbleEngineer21/year-in-diff"},
-          {repository_url: "https://api.github.com/repos/octocat/Hello-World"}
+        assert.equal(url.searchParams.get("sort"), "created");
+        assert.equal(url.searchParams.get("order"), "desc");
+        return route.fulfill({json: {total_count: 9, incomplete_results: false, items: [
+          {repository_url: "https://api.github.com/repos/NimbleEngineer21/year-in-diff", created_at: "2026-12-10T22:00:00Z"},
+          {repository_url: "https://api.github.com/repos/octocat/Hello-World", created_at: "2026-10-01T12:00:00Z"},
+          {repository_url: "https://api.github.com/repos/NimbleEngineer21/year-in-diff", created_at: "2026-08-01T12:00:00Z"}
         ]}});
       }
       throw new Error(`Unexpected request ${url}`);
@@ -247,7 +250,7 @@ try {
 
   const creator = await openPublicSite(publicSite);
   const creatorName = creator.getByRole("textbox", {name: "GitHub username"});
-  const submit = creator.getByRole("button", {name: "Make my card"});
+  const submit = creator.getByRole("button", {name: "Make my recap"});
   assert.equal(publicCalls.length, 0, "The landing page should wait for a username");
   await creatorName.fill("someone/else");
   await submit.click();
@@ -261,31 +264,52 @@ try {
   await creator.getByText("GitHub is limiting public requests.", {exact: false}).waitFor();
   await creatorName.fill("@NimbleEngineer21");
   await submit.click();
-  const hero = creator.locator("#stage").getByRole("img", {name: "Beyond your own repos"});
+  const publicStage = creator.locator("#stage");
+  const hero = publicStage.getByRole("img", {name: "Changes you put forward"});
   await hero.waitFor();
   assert.ok(await hero.getByText("@NimbleEngineer21", {exact: true}).isVisible());
-  assert.ok(await hero.getByText("Public PRs merged", {exact: true}).isVisible());
+  assert.ok(await hero.getByText("9", {exact: true}).isVisible());
+  assert.equal(await creator.locator("#counter").textContent(), "1 / 6");
+  for (const title of ["Across the finish line", "Where your work landed", "The rhythm of your year", "Back in the rotation"]) {
+    await creator.getByRole("button", {name: "Next card"}).click();
+    await publicStage.getByRole("img", {name: title}).waitFor();
+  }
+  assert.ok(await publicStage.getByText("131", {exact: true}).isVisible());
+  await creator.keyboard.press("ArrowLeft");
+  await publicStage.getByRole("img", {name: "The rhythm of your year"}).waitFor();
+  assert.match(await publicStage.locator("svg").getAttribute("aria-label"), /3 sampled public PRs/);
+  await creator.getByRole("button", {name: "Share card", exact: true}).click();
+  await publicStage.getByRole("img", {name: "2026 in diff"}).waitFor();
+  assert.ok(await publicStage.getByText("Public PRs merged", {exact: true}).isVisible());
+  assert.equal(await creator.locator("#counter").textContent(), "6 / 6");
   await creator.getByRole("button", {name: "Share link"}).click();
   const sharedLink = `${publicSite}?u=nimbleengineer21&y=2026`;
   await creator.waitForFunction(link => window.copiedRecap === link, sharedLink);
   assert.equal(creator.url(), sharedLink);
   const publicPng = creator.waitForEvent("download");
   await creator.getByRole("button", {name: "Download PNG"}).click();
-  assert.equal((await publicPng).suggestedFilename(), "year-end-diff-nimbleengineer21-2026.png");
+  const recapPng = await publicPng;
+  assert.equal(recapPng.suggestedFilename(), "year-end-diff-nimbleengineer21-2026.png");
+  assert.equal(await recapPng.failure(), null);
   await creator.close();
 
   const recipient = await openPublicSite(sharedLink);
-  await recipient.locator("#stage").getByRole("img", {name: "Beyond your own repos"}).waitFor();
+  await recipient.locator("#stage").getByRole("img", {name: "2026 in diff"}).waitFor();
   await recipient.setViewportSize({width: 390, height: 844});
   assert.equal(await recipient.evaluate(() => document.documentElement.scrollWidth), 390);
+  await recipient.getByRole("button", {name: "Replay recap"}).click();
+  assert.equal(await recipient.locator("#counter").textContent(), "1 / 6");
+  await recipient.locator("#stage").getByRole("img", {name: "Changes you put forward"}).waitFor();
   await recipient.getByRole("button", {name: "Make yours"}).click();
   const recipientName = recipient.getByRole("textbox", {name: "GitHub username"});
   assert.equal(await recipientName.inputValue(), "");
   assert.equal(await recipientName.evaluate(node => node === document.activeElement), true);
   assert.equal(recipient.url(), publicSite);
   await recipientName.fill("octocat");
-  await recipient.getByRole("button", {name: "Make my card"}).click();
+  await recipient.getByRole("button", {name: "Make my recap"}).click();
   await recipient.getByText("GitHub returned partial public results.", {exact: false}).waitFor();
+  assert.equal(await recipient.locator("#counter").textContent(), "1 / 2");
+  await recipient.getByRole("button", {name: "Share card", exact: true}).click();
   assert.equal(await recipient.locator("#stage").getByText("Public PRs opened", {exact: true}).count(), 0);
   assert.ok(await recipient.locator("#stage").getByText("Public PRs merged", {exact: true}).isVisible());
   await recipient.close();

@@ -15,12 +15,13 @@ Play it in your browser, revisit it in your terminal, or share a portrait PNG.
 
 <p align="center"><em>Made with the built-in synthetic dataset.</em></p>
 
-## Make a public card
+## Play your public recap
 
 [Open Year-End Diff on GitHub Pages](https://nimbleengineer21.github.io/year-in-diff/).
-Enter a GitHub username and choose **Make my card**, then choose **Share link**
-or **Download PNG**. Card links load fresh public results for the username and
-year. Recipients can choose **Make yours** to start their own card.
+Enter a GitHub username and choose **Make my recap**. Step through the cards
+with the arrows or tap the deck. **Share link** opens on the final recap when a
+recipient visits, with **Replay recap** for the whole story and **Make yours**
+to start their own. **Download PNG** saves the current card.
 
 Build the standalone site from a checkout to run it locally.
 
@@ -31,7 +32,9 @@ go -C skills/year-in-diff run . web-demo --output ../../dist/index.html
 The browser reads public pull request activity directly from GitHub. The public
 page is ad-free and works without GitHub sign-in, an API key, or a model.
 Public searches use GitHub's anonymous API limits. If GitHub returns partial
-results, the card labels them and omits unavailable metrics.
+results, the deck labels them and omits unavailable metrics. The repository,
+monthly activity, and comeback cards use up to 50 recent public PR openings
+from the reporting year. The calendar follows UTC.
 
 You can also open the generated file offline and choose **Start demo** to play
 the synthetic deck. At the end, choose **Show me more** to open cards skipped

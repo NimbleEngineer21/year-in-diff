@@ -9,6 +9,7 @@
   const defaultTitle = document.title;
   const sessionCards = new Map();
   const apiRoot = "https://api.github.com";
+  const storySampleSize = 50;
   let pending = null;
 
   function githubLogin(value) {
@@ -42,9 +43,9 @@
     return response.json();
   }
 
-  function search(kind, query, perPage, signal) {
-    const params = new URLSearchParams({q: query, per_page: String(perPage)});
-    return github(`/search/${kind}?${params}`, signal);
+  function searchPulls(query, perPage, signal) {
+    const params = new URLSearchParams({q: query, per_page: String(perPage), sort: "created", order: "desc"});
+    return github(`/search/issues?${params}`, signal);
   }
 
   function searchTotal(result) {
@@ -54,56 +55,110 @@
     return result.total_count;
   }
 
-  function outsideRepositories(pulls, login) {
-    const repos = new Set();
-    if (!Array.isArray(pulls?.items)) return repos;
-    for (const item of pulls.items) {
+  function pullHighlights(items, login, year) {
+    const repositories = new Map();
+    const datesByRepo = new Map();
+    const months = Array(12).fill(0);
+    let outside = 0;
+    let comeback = null;
+    for (const item of items) {
       const match = /^https:\/\/api\.github\.com\/repos\/([a-z0-9-]+)\/([a-z0-9_.-]+)$/i.exec(item?.repository_url);
-      if (match && match[1].toLowerCase() !== login.toLowerCase()) repos.add(`${match[1]}/${match[2]}`.toLowerCase());
+      const opened = new Date(item?.created_at);
+      const validDate = opened.getUTCFullYear() === year;
+      if (validDate) months[opened.getUTCMonth()]++;
+      if (match) {
+        const key = `${match[1]}/${match[2]}`.toLowerCase();
+        if (!repositories.has(key) && match[1].toLowerCase() !== login.toLowerCase()) outside++;
+        const [, count] = repositories.get(key) ?? ["", 0];
+        repositories.set(key, [`${match[1]}/${match[2]}`, count + 1]);
+        if (validDate) {
+          const day = Math.floor(opened.getTime() / 86400000);
+          const next = datesByRepo.get(key);
+          const gap = next - day;
+          if (gap >= 90 && (!comeback || gap > comeback.days)) {
+            comeback = {repo: repositories.get(key)[0], days: gap};
+          }
+          // The search returns newest openings first.
+          datesByRepo.set(key, day);
+        }
+      }
     }
-    return repos;
+    const ranked = [...repositories.values()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+    return {ranked, outside, months, comeback};
   }
 
-  async function loadPublicCard(login, year, signal) {
+  function makeStory({profile, year, opened, pullCount, mergedCount, partial}) {
+    const sample = pullCount === null ? [] : opened?.items ?? [];
+    const allOpenings = pullCount === sample.length;
+    const {ranked, outside, months, comeback} = pullHighlights(sample, profile.login, year);
+    const sampleLabel = allOpenings ? "Public pull requests opened" : `Sample of ${sample.length} recent public PRs`;
+    const cards = [];
+    const items = [];
+    if (pullCount !== null) {
+      items.push(["Public PRs opened", pullCount]);
+      if (pullCount !== 0) {
+        cards.push({id: "opened", layout: "metric", title: "Changes you put forward", value: pullCount,
+          unit: "Public PRs you opened this year", theme: 0, motif: 0});
+      }
+    }
+    if (mergedCount !== null) {
+      items.push(["Public PRs merged", mergedCount]);
+      if (mergedCount !== 0) {
+        cards.push({id: "merged", layout: "metric", title: "Across the finish line", value: mergedCount,
+          unit: "Your public PRs that merged this year", theme: 5, motif: 7});
+      }
+    }
+    if (ranked.length) {
+      cards.push({id: "repos", layout: "bars", title: "Where your work landed", items: ranked.slice(0, 4),
+        unit: sampleLabel, theme: 2, motif: 4});
+    }
+    const validDates = months.reduce((total, count) => total + count, 0);
+    if (months.filter(count => count > 0).length > 1) {
+      cards.push({id: "months", layout: "hist", title: "The rhythm of your year", bins: months,
+        unit: allOpenings && validDates === sample.length ? "Public PR openings by month (UTC)" :
+          `Month opened for ${validDates} sampled public PRs (UTC)`, theme: 4, motif: 2});
+    }
+    if (comeback && !opened.incomplete_results) {
+      cards.push({id: "comeback", layout: "metric", title: "Back in the rotation", value: comeback.days,
+        unit: `Days between observed public PRs in ${comeback.repo}`, theme: 1, motif: 6});
+    }
+    if (outside) {
+      const allReposKnown = allOpenings && ranked.reduce((total, [, count]) => total + count, 0) === sample.length;
+      items.push(["Other owners’ repos", allReposKnown ? outside : `≥${decimal.format(outside)}`]);
+    }
+    if (!cards.length && Number.isSafeInteger(profile.public_repos) && profile.public_repos >= 0) {
+      cards.push({id: "public-repos", layout: "metric", title: "What’s out in the open", value: profile.public_repos,
+        unit: "Public repos currently on your GitHub profile", theme: 2, motif: 4});
+    }
+    cards.push({
+      id: "public", layout: "share", items, title: `${year} in diff`, theme: 3, motif: 5,
+      unit: partial ? "Available public GitHub results" : "Public activity found by GitHub search"
+    });
+    return cards;
+  }
+
+  async function loadPublicRecap(login, year, signal) {
     const profile = await github(`/users/${encodeURIComponent(login)}`, signal);
     const canonical = typeof profile?.login === "string" ? githubLogin(profile.login) : "";
     if (!canonical || profile.type === "Organization") {
       throw new Error("Enter a personal GitHub username to make a card.");
     }
     const period = `${year}-01-01..${year}-12-31`;
-    const [prs, merged] = await Promise.allSettled([
-      search("issues", `is:pr author:${canonical} created:${period}`, 30, signal),
-      search("issues", `is:pr is:merged author:${canonical} merged:${period}`, 1, signal)
+    const [opened, merged] = await Promise.allSettled([
+      searchPulls(`is:pr author:${canonical} created:${period}`, storySampleSize, signal),
+      searchPulls(`is:pr is:merged author:${canonical} merged:${period}`, 1, signal)
     ]);
-    const pullCount = searchTotal(prs.value);
+    const pullCount = searchTotal(opened.value);
     const mergedCount = searchTotal(merged.value);
     if (pullCount === null && mergedCount === null) {
-      const rejection = [prs, merged].find(result => result.status === "rejected");
+      const rejection = [opened, merged].find(result => result.status === "rejected");
       throw rejection?.reason ?? new Error("GitHub didn’t return enough public activity. Try again in a moment.");
     }
-    const outside = outsideRepositories(prs.value, canonical);
-    const items = [];
-    if (pullCount !== null) items.push(["Public PRs opened", pullCount]);
-    if (mergedCount !== null) items.push(["Public PRs merged", mergedCount]);
-    if (outside.size) {
-      const complete = pullCount === prs.value.items.length;
-      items.push(["Other owners’ repos", complete ? outside.size : `≥${decimal.format(outside.size)}`]);
-    }
-    if (pullCount === 0 && mergedCount !== null && mergedCount !== 0) {
-      [items[0], items[1]] = [items[1], items[0]];
-    }
-
     const partial = pullCount === null || mergedCount === null ||
-      Boolean(prs.value?.incomplete_results || merged.value?.incomplete_results);
+      Boolean(opened.value?.incomplete_results || merged.value?.incomplete_results);
     return {
       login: canonical, year, partial,
-      card: {
-        id: "public", layout: "share", items,
-        title: outside.size ? "Beyond your own repos" :
-          partial || items.some(([, value]) => value !== 0) ? `${year} in diff` : "A quiet year for public PRs",
-        unit: partial ? "Available public GitHub results" : "Public activity found by GitHub search",
-        theme: outside.size ? 2 : 0, motif: outside.size ? 5 : 0
-      }
+      cards: makeStory({profile, year, opened: opened.value, pullCount, mergedCount, partial})
     };
   }
 
@@ -111,7 +166,7 @@
     form.setAttribute("aria-busy", String(busy));
     player.setAttribute("aria-busy", String(busy));
     shell.classList.toggle("loading-shared", busy && shared);
-    $("create-card").textContent = busy ? "Looking up…" : "Make my card";
+    $("create-card").textContent = busy ? "Looking up…" : "Make my recap";
   }
 
   function showLookup() {
@@ -133,7 +188,7 @@
     }
   }
 
-  function showPublic(rec, focus) {
+  function showPublic(rec, shared) {
     publicRecap = rec;
     shell.classList.add("showing-public");
     $("public-entry").hidden = true;
@@ -146,8 +201,8 @@
     $("public-details").textContent = rec.partial
       ? "GitHub returned partial public results. Some activity may be missing."
       : `@${rec.login} · ${rec.year} public GitHub activity. This link refreshes from GitHub when opened.`;
-    setStory([rec.card], 0);
-    if (focus) player.focus();
+    setStory(rec.cards, shared ? rec.cards.length - 1 : 0);
+    if (!shared) player.focus();
   }
 
   async function openPublic(login, year, shared) {
@@ -161,7 +216,7 @@
     setBusy(true, shared);
     try {
       const cached = sessionCards.get(key);
-      const rec = cached && cached.until > Date.now() ? cached.rec : await loadPublicCard(login, year, controller.signal);
+      const rec = cached && cached.until > Date.now() ? cached.rec : await loadPublicRecap(login, year, controller.signal);
       if (pending !== controller) return;
       if (!rec.partial && (!cached || cached.until <= Date.now())) {
         if (sessionCards.size >= 10) sessionCards.delete(sessionCards.keys().next().value);
@@ -172,7 +227,7 @@
         if (shared) history.replaceState(null, "", url);
         else history.pushState(null, "", url);
       }
-      showPublic(rec, !shared);
+      showPublic(rec, shared);
     } catch (error) {
       if (pending !== controller) return;
       formStatus.textContent = controller.signal.aborted ? "GitHub took too long to reply. Try again." :
