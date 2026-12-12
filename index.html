@@ -1,0 +1,1096 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<meta name="description" content="Year-End Diff turns pull requests, reviews, and repo comebacks into a shareable engineering recap.">
+<title>Year-End Diff</title>
+<style>
+  :root {
+    color-scheme: dark;
+    --paper: #15121f;
+    --ink: #fbf6ff;
+    --muted: #c7bed4;
+    --card-color: #454cba;
+    --card-accent: #ffe0ad;
+    font-family: "Avenir Next", "Segoe UI", system-ui, sans-serif;
+    color: var(--ink);
+    background: var(--paper);
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; min-height: 100svh; }
+  body::before { content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none;
+    background: radial-gradient(ellipse at 50% 34%, color-mix(in srgb, var(--card-color) 33%, transparent), transparent 70%); }
+  .shell {
+    width: min(calc(100% - 32px), 508px, max(304px, calc((100svh - 192px) * .8)));
+    margin: auto;
+    padding-block: clamp(18px, 3.6vh, 38px) 24px;
+  }
+  header { display: flex; align-items: baseline; justify-content: space-between; gap: .8rem; margin-bottom: 16px; }
+  .brand { display: flex; align-items: center; gap: .6rem; font-size: 1rem; font-weight: 750; }
+  .brand-mark { color: var(--card-accent); font: 700 .86rem ui-monospace, monospace; white-space: nowrap; }
+  #source { color: var(--muted); font-size: .78rem; }
+  #progress { display: flex; gap: clamp(2px, .55vw, 5px); margin-bottom: 10px; }
+  #progress span { flex: 1; height: 3px; border-radius: 2px; background: #fff3; }
+  #progress .seen { background: #fffc; }
+  #progress .current { background: var(--card-accent); }
+  .story { position: relative; container-type: inline-size; }
+  #stage {
+    aspect-ratio: 4 / 5;
+    background: #292040;
+    border-radius: clamp(17px, 4cqw, 25px);
+    overflow: hidden;
+    box-shadow: 0 20px 55px #0906118c, 0 0 0 1px #fff2;
+  }
+  #stage[data-navigable] { cursor: pointer; }
+  #stage:has(.static-deck) { aspect-ratio: auto; min-height: 300px; }
+  .static-deck { padding: 24px; }
+  .static-deck h2 { font-size: 1.05rem; }
+  .static-deck pre { font: inherit; white-space: pre-wrap; overflow-wrap: anywhere; }
+  #stage > svg { display: block; inline-size: 100%; height: auto; }
+  #stage [data-quiz-art] { visibility: hidden; }
+  #quiz { position: absolute; inset: 34.5% 8.52% auto; display: grid; gap: max(5px, 1.7cqw); border: 0;
+    margin: 0; padding: 0; min-width: 0; }
+  .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden;
+    clip-path: inset(50%); white-space: nowrap; }
+  button { min-height: 42px; appearance: none; border: 1px solid #fff3; background: #ffffff0d;
+    color: var(--ink); padding: .5rem .82rem; border-radius: 999px;
+    font-family: inherit; font-size: .83rem; font-weight: 600; line-height: 1.15;
+    cursor: pointer; }
+  button:hover:not(:disabled):not([aria-disabled="true"]) { background: #fff2; }
+  button:focus-visible, a:focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; }
+  button:disabled { opacity: .42; cursor: default; }
+  button[aria-pressed="true"], button.primary { background: var(--ink); color: var(--paper); }
+  button.primary:hover:not(:disabled), button[aria-pressed="true"]:hover:not(:disabled) { background: var(--card-accent); }
+  button.quiz-choice { display: grid; grid-template-columns: 1em minmax(0, 1fr) 1em;
+    align-items: center; gap: .65em; padding: .2em 4.4%; min-height: max(34px, 8.7cqw);
+    color: #fff; background: #1c163c64; border: 1px solid #fff7;
+    font-size: clamp(.86rem, 4.15cqw, 1.4rem); text-align: start; }
+  button.quiz-choice:hover:not([aria-disabled="true"]) { background: #1c163cbb; border-color: #fffb; }
+  .quiz-letter { font: 650 .74em ui-monospace, monospace; color: var(--card-accent); }
+  .quiz-option { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2;
+    overflow: hidden; overflow-wrap: anywhere; }
+  .quiz-result { text-align: end; }
+  button.quiz-choice[aria-disabled="true"] { cursor: default; }
+  button.quiz-choice[data-result="correct"] { color: #201735; background: var(--card-accent); border-color: var(--card-accent); }
+  .quiz-choice[data-result="correct"] .quiz-letter { color: inherit; }
+  button.quiz-choice[data-result="incorrect"] { border-color: #ffa6aa; }
+  .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .controls { display: flex; align-items: center; justify-content: space-between; gap: 8px 12px;
+    flex-wrap: wrap; margin-top: 14px; }
+  .paging { flex-wrap: nowrap; }
+  .paging button { width: 42px; padding: 0; font-size: 1.15rem; }
+  .counter { min-width: 3.4rem; text-align: center; font: 550 .79rem ui-monospace, monospace; color: var(--muted); }
+  .exports { justify-content: flex-end; margin-top: 8px; }
+  #encore { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 9px; margin-top: 13px; }
+  #more { background: var(--card-accent); color: #201735; margin-inline-start: auto; }
+  #more:hover:not(:disabled) { background: var(--ink); }
+  #sharing { display: grid; justify-items: end; gap: 7px; margin-top: 13px; text-align: end; }
+  .control-footer { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 12px; margin-top: 8px; }
+  #sharing p, .control-footer p { margin: 0; font-size: .8rem; color: var(--muted); }
+  #sharing a { color: var(--ink); font-size: .85rem; padding: 4px; text-underline-offset: .18em; }
+  .control-footer #status { min-height: 1.3rem; margin-inline-start: auto; text-align: end; }
+  .web-intro { display: none; }
+  .web-demo { width: min(calc(100% - 48px), 1110px); }
+  .web-demo > header { border-bottom: 1px solid #e8ddff29; padding-bottom: 16px; margin-bottom: 28px; }
+  .web-demo .deck-player { max-inline-size: min(100%, 445px); margin-inline: auto; }
+  .web-demo .web-intro { display: block; margin: 0 auto 30px; max-inline-size: 445px; }
+  .web-intro h1 { font-family: Georgia, serif; font-weight: 400; font-size: clamp(3.4rem, 8vw, 7.4rem);
+    letter-spacing: -.065em; line-height: .92; margin: 0; text-wrap: balance; }
+  .web-intro p { max-inline-size: 33ch; color: #d4cbe2; font-size: 1.06rem; line-height: 1.58; margin: 20px 0 0; }
+  .intro-actions { margin-top: 24px; gap: 16px; }
+  .intro-actions button { min-height: 46px; padding-inline: 1.24rem; }
+  .intro-actions a { color: var(--ink); font-size: .86rem; text-underline-offset: .25em; }
+  #public-form { max-inline-size: 460px; margin-top: 24px; }
+  .public-field { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }
+  .public-field > label { grid-column: 1 / -1; color: var(--muted); font-size: .86rem; }
+  .public-input { width: 100%; min-width: 0; min-height: 48px; padding: .65rem 1rem; border: 1px solid #e8ddff60;
+    border-radius: 9px; color: var(--ink); background: #100e1a; font: inherit; }
+  .public-input::placeholder { color: #c7bed4; }
+  .public-input:focus-visible { outline: 2px solid var(--card-accent); outline-offset: 2px; }
+  .public-field button { min-height: 48px; }
+  #public-status { margin: 8px 0 0; font-size: .87rem; max-inline-size: none; }
+  #public-status:empty { display: none; }
+  #public-actions { margin-block: 13px 9px; }
+  #public-details { margin: 8px 0 0; color: var(--muted); font-size: .82rem; line-height: 1.45; }
+  #public-link { margin-block: 9px; }
+  #public-result-heading { overflow-wrap: anywhere; }
+  .showing-public :is(#progress, .controls, .keyboard-hint) { display: none; }
+  @media (prefers-reduced-motion: no-preference) {
+    .showing-public #stage > svg { animation: card-reveal .32s ease-out both; }
+    @keyframes card-reveal {
+      from { opacity: .2; transform: translateY(8px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+  }
+  .loading-shared .deck-player { visibility: hidden; }
+  .deck-player:focus-visible { outline: 2px solid var(--card-accent); outline-offset: 6px; }
+  [hidden] { display: none !important; }
+  @media (min-width: 760px) {
+    .web-demo { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 440px);
+      column-gap: clamp(32px, 8vw, 106px); padding-top: 30px; align-items: start; }
+    .web-demo > header { grid-column: 1 / -1; margin-bottom: 34px; }
+    .web-demo .web-intro { max-inline-size: none; margin: clamp(54px, 14vh, 136px) 0 0; }
+    .web-demo .deck-player { width: 100%; margin: 0; }
+    .web-intro h1 { text-wrap: unset; }
+  }
+  @media (max-width: 759px) {
+    .web-demo { width: calc(100% - 32px); }
+    .deck-player { scroll-margin-top: 14px; }
+    .web-demo.showing-public .web-intro { display: none; }
+  }
+  @media (pointer: coarse) {
+    .keyboard-hint { display: none; }
+  }
+  @media (max-width: 365px) {
+    .shell { width: calc(100% - 24px); }
+    .controls { justify-content: center; }
+    .exports { justify-content: center; }
+  }
+</style>
+</head>
+<body>
+<main class="shell web-demo">
+  <header><span class="brand"><span class="brand-mark" aria-hidden="true">+ / −</span>Year-End Diff</span><span id="source"></span></header>
+  <aside class="web-intro">
+    <div id="public-entry">
+      <h1>A year of<br>changes.</h1>
+      <p>See what you shipped this year. Make a card from public GitHub activity in one step.</p>
+      <form id="public-form" hidden>
+        <div class="public-field">
+          <label for="github-username">GitHub username</label>
+          <input id="github-username" class="public-input" name="username" type="text" placeholder="octocat" maxlength="40"
+                 required autocapitalize="none" autocomplete="off" spellcheck="false" aria-describedby="public-status">
+          <button class="primary" id="create-card" type="submit">Make my card</button>
+        </div>
+        <p id="public-status" role="status"></p>
+      </form>
+      <div class="row intro-actions">
+        <button id="start-demo" hidden>Start demo</button>
+        <a href="https://github.com/NimbleEngineer21/year-in-diff">View on GitHub</a>
+      </div>
+    </div>
+    <div id="public-result-intro" hidden>
+      <h1 id="public-result-heading">A year in<br>diff.</h1>
+      <p>A snapshot of the pull requests you opened, what merged, and where your work reached.</p>
+    </div>
+  </aside>
+  <section class="deck-player" aria-label="Recap deck" id="deck-player" tabindex="-1">
+  <div id="progress" aria-hidden="true" hidden></div>
+  <div class="story">
+    <div id="stage"><article class="static-deck"><h1>2026 in Diff</h1><p>Open this HTML file in a browser for the full deck and PNG export.</p><section><h2>2026 in Diff</h2><pre>Your engineering year in review
+For the changes that made it out of the draft.</pre></section><section><h2>The year in numbers</h2><pre>Pull requests opened                   107  ######
+Reviews given                           71  ####
+Commits                                427  ######################
+Tickets completed                       61  ###
+Docs pages                              31  ##
+Small changes add up fast.</pre></section><section><h2>A second set of eyes</h2><pre>PRs opened · 55 in personal repos, 52 in org repos
+Another human                           44  ######################
+Automation only                         21  ##########
+Self-review only                        21  ##########
+No recorded review                      21  ##########</pre></section><section><h2>Back in the rotation</h2><pre>100
+Days between your visible contributions to riya/map-room
+Some tabs are worth reopening.</pre></section><section><h2>Straight to the default branch</h2><pre>11
+Recorded direct pushes in the repositories checked
+Sometimes the shortest route wins.</pre></section><section><h2>Most visited repositories</h2><pre>riya/paper-kite                        201  ######################
+studio/north-star                      188  #####################
+riya/violet-api                        171  ###################
+community/relay                         44  #####
+riya/map-room                            1  
+Some tabs never really closed.</pre></section><section><h2>Your repositories</h2><pre>Quiet means prior-year work and no visible work this year
+Created                                  1  ######################
+Archived                                 1  ######################
+Quiet since last year                    1  ######################</pre></section><section><h2>Beyond your personal repos</h2><pre>Repositories                             2  
+PRs, reviews, and commits              232  ######################
+Licensed public repositories             1  </pre></section><section><h2>New in your recorded org work</h2><pre>1
+Present in this year’s fetched code activity and absent from the prior-year data</pre></section><section><h2>Your PR percentile</h2><pre>83rd
+Among active members in the selected organization</pre></section><section><h2>When you hit commit</h2><pre>Local hour of authored commits
+00     1  #
+01     0  
+02     0  
+03     0  
+04     0  
+05     0  
+06     0  
+07     0  
+08     0  
+09    40  #########################
+10    39  ########################
+11    30  ###################
+12    43  ###########################
+13    36  #######################
+14    34  #####################
+15    31  ###################
+16    39  ########################
+17    30  ###################
+18    30  ###################
+19    39  ########################
+20    35  ######################
+21     0  
+22     0  
+23     0  </pre></section><section><h2>How many repositories did you work in?</h2><pre>1. 5
+2. 7
+3. 10</pre></section><section><h2>A year in three lines</h2><pre>Blue light on the keys
+Small changes find their places
+Morning starts again
+One last change before you close the laptop.</pre></section><section><h2>Changing lanes</h2><pre>Q1: riya/paper-kite
+Q2: riya/violet-api
+Q3: studio/north-star
+Q4: riya/paper-kite</pre></section><section><h2>Review duet</h2><pre>Your busiest two-way review exchange
+You reviewed                            31  #############
+They reviewed yours                     54  ######################
+A good back-and-forth beats a solo.</pre></section><section><h2>Moving to done</h2><pre>61
+Tickets completed</pre></section><section><h2>One change at a time</h2><pre>427
+Authored commits</pre></section><section><h2>2026 in Diff</h2><pre>PRs opened: 107
+Reviews given: 71
+Commits: 427
+Tickets done: 61
+Pages: 31</pre></section></article></div>
+    <fieldset id="quiz" aria-label="Quiz answers" hidden><legend class="sr-only">Choose an answer</legend></fieldset>
+  </div>
+  <div id="deck-controls" hidden>
+    <div id="public-actions" hidden>
+      <div class="row">
+        <button class="primary" id="share-public">Share link</button>
+        <button id="make-yours">Make yours</button>
+      </div>
+      <input id="public-link" class="public-input" readonly aria-label="Public card link" hidden>
+      <p id="public-details"></p>
+    </div>
+    <nav class="controls" aria-label="Deck controls">
+      <div class="row paging">
+        <button id="prev" aria-label="Previous card" aria-keyshortcuts="ArrowLeft">←</button>
+        <output id="counter" class="counter" aria-live="polite"></output>
+        <button id="next" aria-label="Next card" aria-keyshortcuts="ArrowRight">→</button>
+      </div>
+      <div class="row">
+        <button id="autoplay" aria-pressed="false">Autoplay</button>
+        <button id="share" hidden>Share card</button>
+      </div>
+    </nav>
+    <div id="encore" hidden>
+      <button id="replay">Replay highlights</button>
+      <button id="more" hidden>Show me more</button>
+    </div>
+    <div class="row exports">
+      <button id="copy">Copy PNG</button>
+      <button id="download" class="primary">Download PNG</button>
+    </div>
+    <div id="sharing" role="group" aria-label="Share this card" hidden>
+      <div class="row" id="native-share-row" hidden><button id="share-image">Share image</button></div>
+      <p>Download the PNG, then attach it to your post.</p>
+      <div class="row">
+        <a href="https://www.linkedin.com/feed/" target="_blank" rel="noopener noreferrer">LinkedIn</a>
+        <a href="https://www.facebook.com/" target="_blank" rel="noopener noreferrer">Facebook</a>
+        <a href="https://www.instagram.com/" target="_blank" rel="noopener noreferrer">Instagram</a>
+      </div>
+    </div>
+    <div class="control-footer">
+      <p class="keyboard-hint">Use ← and → to move.</p>
+      <p id="status" role="status"></p>
+    </div>
+  </div>
+  </section>
+</main>
+<script id="deck-data" type="application/json">{"year":2026,"mode":"demo","cards":[{"id":"cover","title":"2026 in Diff","layout":"cover","unit":"Your engineering year in review","quip":"For the changes that made it out of the draft.","theme":0,"motif":0},{"id":"totals","title":"The year in numbers","layout":"bars","items":[["Pull requests opened",107],["Reviews given",71],["Commits",427],["Tickets completed",61],["Docs pages",31]],"quip":"Small changes add up fast.","theme":2,"motif":10},{"id":"workflow","title":"A second set of eyes","layout":"bars","unit":"PRs opened · 55 in personal repos, 52 in org repos","items":[["Another human",44],["Automation only",21],["Self-review only",21],["No recorded review",21]],"theme":1,"motif":7},{"id":"repo_comeback","title":"Back in the rotation","layout":"metric","unit":"Days between your visible contributions to riya/map-room","value":100,"quip":"Some tabs are worth reopening.","theme":4,"motif":20},{"id":"direct_pushes","title":"Straight to the default branch","layout":"metric","unit":"Recorded direct pushes in the repositories checked","value":11,"quip":"Sometimes the shortest route wins.","theme":5,"motif":3},{"id":"top_repos","title":"Most visited repositories","layout":"bars","items":[["riya/paper-kite",201],["studio/north-star",188],["riya/violet-api",171],["community/relay",44],["riya/map-room",1]],"quip":"Some tabs never really closed.","theme":3,"motif":13},{"id":"repo_lifecycle","title":"Your repositories","layout":"bars","unit":"Quiet means prior-year work and no visible work this year","items":[["Created",1],["Archived",1],["Quiet since last year",1]],"theme":0,"motif":26},{"id":"outside_repos","title":"Beyond your personal repos","layout":"bars","items":[["Repositories",2],["PRs, reviews, and commits",232],["Licensed public repositories",1]],"theme":2,"motif":8},{"id":"new_org_work","title":"New in your recorded org work","layout":"metric","unit":"Present in this year’s fetched code activity and absent from the prior-year data","value":1,"theme":1,"motif":14},{"id":"percentile","title":"Your PR percentile","layout":"metric","unit":"Among active members in the selected organization","value":"83rd","private":true,"theme":4,"motif":5},{"id":"chronotype","title":"When you hit commit","layout":"hist","unit":"Local hour of authored commits","bins":[1,0,0,0,0,0,0,0,0,40,39,30,43,36,34,31,39,30,30,39,35,0,0,0],"private":true,"theme":5,"motif":18},{"id":"quiz","title":"How many repositories did you work in?","layout":"quiz","options":["5","7","10"],"answer":0,"theme":3,"motif":2},{"id":"haiku","title":"A year in three lines","layout":"poem","lines":["Blue light on the keys","Small changes find their places","Morning starts again"],"quip":"One last change before you close the laptop.","theme":0,"motif":11},{"id":"taste_shift","title":"Changing lanes","layout":"list","items":[["Q1","riya/paper-kite"],["Q2","riya/violet-api"],["Q3","studio/north-star"],["Q4","riya/paper-kite"]],"theme":2,"motif":21},{"id":"review_duet","title":"Review duet","layout":"bars","unit":"Your busiest two-way review exchange","items":[["You reviewed",31],["They reviewed yours",54]],"quip":"A good back-and-forth beats a solo.","theme":1,"motif":4},{"id":"tickets_done","title":"Moving to done","layout":"metric","unit":"Tickets completed","value":61,"theme":4,"motif":29},{"id":"commits","title":"One change at a time","layout":"metric","unit":"Authored commits","value":427,"theme":5,"motif":16},{"id":"share","title":"2026 in Diff","layout":"share","items":[["PRs opened",107],["Reviews given",71],["Commits",427],["Tickets done",61],["Pages",31]],"theme":3,"motif":24}],"more":[{"id":"prs","title":"Pull requests","layout":"metric","unit":"Opened this year","value":107,"theme":0,"motif":1},{"id":"merges","title":"Across the finish line","layout":"metric","unit":"Pull requests merged","value":107,"theme":2,"motif":17},{"id":"reviews_given","title":"A second pair of eyes","layout":"metric","unit":"Reviews you submitted","value":71,"theme":1,"motif":9},{"id":"reviews_received","title":"Good things get reviewed","layout":"metric","unit":"Reviews on your PRs","value":115,"theme":4,"motif":15},{"id":"tickets","title":"On the board","layout":"metric","unit":"Tickets opened in your scope","value":61,"theme":5,"motif":22},{"id":"docs","title":"Written down","layout":"metric","unit":"Pages created or last edited","value":31,"quip":"Future you says thanks.","theme":3,"motif":12},{"id":"repo_range","title":"Across the codebase","layout":"metric","unit":"Repositories you worked in","value":5,"theme":0,"motif":27},{"id":"first_repo","title":"New on your map","layout":"metric","unit":"Active this year and absent from last year's visible activity","value":"riya/violet-api","theme":2,"motif":6},{"id":"deep_cut","title":"The deep cut","layout":"metric","unit":"One visible return visit this year","value":"riya/map-room","theme":1,"motif":30},{"id":"year_over_year","title":"Then and now","layout":"bars","unit":"Your PRs, reviews given, and commits","items":[["2025",4],["2026",605]],"theme":4,"motif":25},{"id":"rare_repo","title":"A quick detour","layout":"metric","unit":"One recorded contribution in this repository","value":"riya/map-room","theme":5,"motif":19},{"id":"code_twin","title":"Code twin","layout":"metric","unit":"Repositories shared with one review collaborator","value":4,"theme":3,"motif":23},{"id":"commit_mix","title":"The commit mix","layout":"bars","unit":"Commit title prefixes","items":[["feat",118],["fix",100],["chore",66],["test",56],["refactor",48],["docs",39]],"quip":"The year had a little of everything.","theme":0,"motif":28},{"id":"monthly","title":"A year in motion","layout":"hist","unit":"Activity by month","bins":[59,59,67,58,61,62,65,44,52,81,62,27],"theme":2,"motif":31},{"id":"peak_month","title":"Peak season","layout":"metric","unit":"81 recorded contributions","value":"Oct","theme":1,"motif":32},{"id":"active_days","title":"Days on the record","layout":"metric","unit":"Days with recorded work","value":252,"theme":4,"motif":33},{"id":"streak","title":"On a roll","layout":"metric","unit":"Longest run of consecutive active days","value":17,"theme":5,"motif":34},{"id":"weekdays","title":"The week at work","layout":"bars","unit":"Active days by weekday","items":[["Mon",38],["Tue",31],["Wed",36],["Thu",34],["Fri",39],["Sat",37],["Sun",37]],"theme":3,"motif":35},{"id":"projects","title":"Where tickets landed","layout":"bars","items":[["Studio",24],["Toolkit",21],["Platform",16]],"theme":0,"motif":36},{"id":"spaces","title":"Where words landed","layout":"bars","items":[["Field notes",19],["Library",12]],"theme":2,"motif":37},{"id":"archetype","title":"Your work archetype","layout":"metric","unit":"Based on your activity mix","value":"The Builder","theme":1,"motif":38}]}</script>
+<script>
+"use strict";
+const deck = JSON.parse(document.querySelector("#deck-data").textContent);
+const highlights = deck.cards;
+const extraCards = deck.more ?? [];
+for (const card of [...highlights, ...extraCards]) {
+  card.unit ??= "";
+  card.items ??= [];
+  card.bins ??= [];
+  card.lines ??= [];
+  card.options ??= [];
+}
+const NS = "http://www.w3.org/2000/svg";
+const W = 1080, H = 1350;
+const INK = "#fff8f1";
+const FONT = '"Avenir Next", "Segoe UI", system-ui, sans-serif';
+const MONO = "ui-monospace, Menlo, Consolas, monospace";
+const decimal = new Intl.NumberFormat("en-US");
+const themes = [
+  ["#211349", "#4c54cb", "#ffe0ad"], ["#49182e", "#bb376b", "#ffd0c2"],
+  ["#082d33", "#14766d", "#baf4dc"], ["#341637", "#824597", "#f9d9ff"],
+  ["#142947", "#305da6", "#cfebff"], ["#49232d", "#a1533a", "#ffe0ab"]
+];
+const motifs = ["branches", "patch", "contours", "waves", "contributions", "constellation", "traces", "orbits"];
+const $ = id => document.getElementById(id);
+const stage = $("stage");
+const quiz = $("quiz");
+const progress = $("progress");
+const answers = new Map();
+const highlightShare = highlights.findIndex(card => card.layout === "share");
+let publicRecap = null;
+let cards = highlights;
+let sharesAt = highlightShare;
+let index = 0;
+let autoplay = false;
+let timer = null;
+let shareImage = null;
+let preparingShareImage = false;
+
+function svg(parent, tag, attrs = {}) {
+  const node = document.createElementNS(NS, tag);
+  for (const [key, value] of Object.entries(attrs)) node.setAttribute(key, String(value));
+  parent.append(node);
+  return node;
+}
+
+function label(parent, value, x, y, width, size, opts = {}) {
+  if (value === "") return null;
+  const node = svg(parent, "text", {
+    x, y, "font-size": size, "font-weight": opts.weight || 600,
+    "font-family": opts.mono ? MONO : FONT,
+    "font-style": opts.italic ? "italic" : "normal",
+    fill: opts.fill || INK, "data-max-width": width, "data-min-x": x,
+    "text-anchor": "start"
+  });
+  node.textContent = value;
+  const measure = () => {
+    const box = node.getBBox();
+    return Math.max(node.getComputedTextLength(), box.width);
+  };
+  const measured = measure();
+  if (measured > width - 12) {
+    const resized = Math.floor(size * (width - 12) / measured);
+    node.setAttribute("font-size", String(Math.max(20, resized)));
+    if (measure() > width - 12) {
+      const letters = Array.from(String(value));
+      let low = 0, high = letters.length;
+      while (low < high) {
+        const end = Math.ceil((low + high) / 2);
+        node.textContent = letters.slice(0, end).join("") + "…";
+        if (measure() <= width - 12) low = end;
+        else high = end - 1;
+      }
+      node.textContent = letters.slice(0, low).join("") + "…";
+    }
+  }
+  if (opts.right) {
+    node.setAttribute("text-anchor", "end");
+    node.setAttribute("x", String(x + width - 4));
+  } else {
+    const left = node.getBBox().x;
+    if (left < x) node.setAttribute("x", String(x + (x - left)));
+  }
+  return node;
+}
+
+function heading(parent, value, x, y, width, size, maxLines, opts = {}) {
+  if (!String(value).trim()) return y;
+  const words = String(value).trim().split(/\s+/);
+  const probe = svg(parent, "text", {"font-size": size, "font-weight": opts.weight || 750,
+    "font-family": opts.mono ? MONO : FONT, "font-style": opts.italic ? "italic" : "normal", visibility: "hidden"});
+  const lines = [];
+  let line = "";
+  while (words.length && lines.length + 1 < maxLines) {
+    const word = words.shift();
+    probe.textContent = [line, word].filter(Boolean).join(" ");
+    if (line && probe.getComputedTextLength() > width - 7) {
+      lines.push(line);
+      line = word;
+    } else {
+      line = probe.textContent;
+    }
+  }
+  lines.push([line, ...words].filter(Boolean).join(" "));
+  probe.remove();
+  lines.forEach((text, i) => label(parent, text, x, y + i * size * 1.12, width, size,
+                                    { ...opts, weight: opts.weight || 750 }));
+  return y + (lines.length - 1) * size * 1.12;
+}
+
+function motif(parent, code, accent) {
+  const family = motifs[code % motifs.length];
+  const variation = Math.floor(code / motifs.length);
+  const g = svg(parent, "g", {stroke: accent, fill: "none", "stroke-linecap": "round"});
+  switch (family) {
+    case "branches": {
+      for (let lane = 0; lane < 5; lane += 1) {
+        const x = 720 + lane * 82 + variation * 23;
+        const y = 192 + (lane * 147 + variation * 74) % 552;
+        svg(g, "path", {d: `M${-215 + lane * 194} 1388 C${100 + lane * 125} 1150 ${x} 1090 ${x} 809 V${y}`,
+          "stroke-width": lane % 2 ? 5 : 3, opacity: lane === 1 ? ".34" : ".22"});
+        for (const offset of [0, 126]) {
+          svg(g, "circle", {cx: x, cy: y + offset, r: offset ? 8 : 13, fill: accent, stroke: "none", opacity: ".29"});
+        }
+      }
+      break;
+    }
+    case "patch": {
+      for (let row = 0; row < 22; row += 1) {
+        const x = -170 + (row * 167 + variation * 97) % 1040;
+        const y = 58 + row * 63;
+        svg(g, "path", {d: `M${x} ${y} h14 ${row % 3 ? `m-7 -7 v14 m24 -7` : `m17 0`} h${80 + row * 39 % 275}`,
+          "stroke-width": row % 4 === 0 ? 5 : 3, opacity: row % 4 === 0 ? ".22" : ".12"});
+      }
+      break;
+    }
+    case "contours": {
+      const x = 1060 - 112 * variation;
+      const y = 1145 - 108 * variation;
+      for (let band = 1; band <= 12; band += 1) {
+        const r = band * 65;
+        svg(g, "path", {d: `M${x - r} ${y} c0 ${-r * 1.1} ${r * 1.62} ${-r} ${r * 1.89} ${-r * .37}
+          s${-r * .31} ${r * 1.74} ${-r * 1.45} ${r * 1.12} q${-r * .45} ${-r * .31} ${-r * .44} ${-r * .75}Z`,
+          "stroke-width": band % 4 === 0 ? 5 : 3, opacity: band % 4 === 0 ? ".23" : ".13"});
+      }
+      break;
+    }
+    case "waves": {
+      for (let wave = 0; wave < 11; wave += 1) {
+        const y = 580 + (wave - variation) * 78;
+        svg(g, "path", {d: `M-60 ${y + 230} C320 ${y + 500} 420 ${y - 192} 756 ${y + 22} S1080 ${y + 132} 1160 ${y - 84}`,
+          "stroke-width": wave % 3 === 0 ? 5 : 3, opacity: wave % 3 === 0 ? ".24" : ".14"});
+      }
+      break;
+    }
+    case "contributions": {
+      for (let col = 0; col < 12; col += 1) {
+        for (let row = 0; row < 8; row += 1) {
+          const value = (col * 23 + row * 41 + row * col * 11 + variation * 17) % 43;
+          if (value < 14) continue;
+          svg(g, "rect", {x: 216 + col * 85 - variation * 76, y: 751 + row * 85 - col * 19,
+            width: 60, height: 60, rx: 12, fill: accent, stroke: "none", opacity: (value - 12) / 190});
+        }
+      }
+      break;
+    }
+    case "constellation": {
+      for (let i = 0; i < 26; i += 1) {
+        const x = 92 + (i * 173 + variation * 211) % 950;
+        const y = 45 + (i * 431 + variation * 71) % 1280;
+        if (i % 3 === 0) {
+          svg(g, "path", {d: `M${x} ${y} l${123 + (i * 43) % 189} ${-112 + (i * 33) % 190}`,
+            "stroke-width": 2, opacity: ".19"});
+        }
+        svg(g, "circle", {cx: x, cy: y, r: i % 3 === 0 ? 8 : 3, fill: accent, stroke: "none", opacity: ".31"});
+      }
+      break;
+    }
+    case "traces": {
+      for (let lane = 0; lane < 14; lane += 1) {
+        const x = 45 + lane * 76;
+        const y = 250 + (lane * 131 + variation * 91) % 980;
+        svg(g, "path", {d: `M${x} 1390 V${y} l${lane % 2 ? -56 : 56} -60 v-100`,
+          "stroke-width": lane % 3 === 0 ? 5 : 2, opacity: lane % 3 === 0 ? ".21" : ".11"});
+      }
+      break;
+    }
+    case "orbits": {
+      const x = 910 - variation * 128, y = 970 - variation * 79;
+      for (let orbit = 1; orbit <= 12; orbit += 1) {
+        const r = 68 * orbit;
+        svg(g, "ellipse", {cx: x, cy: y, rx: r, ry: r * .66, transform: `rotate(-23 ${x} ${y})`,
+          "stroke-width": orbit % 4 === 0 ? 5 : 3, opacity: orbit % 4 === 0 ? ".25" : ".15"});
+      }
+      break;
+    }
+  }
+}
+
+function background(root, card, base, color, accent) {
+  const defs = svg(root, "defs");
+  const gradient = svg(defs, "linearGradient", {id: "field", x1: 0, y1: 0, x2: 1, y2: 1});
+  svg(gradient, "stop", {offset: 0, "stop-color": base});
+  svg(gradient, "stop", {offset: ".40", "stop-color": base});
+  svg(gradient, "stop", {offset: 1, "stop-color": color});
+  const glow = svg(defs, "radialGradient", {id: "glow", cx: ".92", cy: ".92", r: ".7"});
+  svg(glow, "stop", {offset: 0, "stop-color": accent, "stop-opacity": ".27"});
+  svg(glow, "stop", {offset: 1, "stop-color": accent, "stop-opacity": 0});
+  svg(root, "rect", {width: W, height: H, fill: "url(#field)"});
+  svg(root, "rect", {width: W, height: H, fill: "url(#glow)"});
+  motif(root, card.motif, accent);
+  label(root, publicRecap ? `@${publicRecap.login}` : "+ / −", 92, 122, publicRecap ? 896 : 180, 42,
+        {mono: true, fill: accent, weight: 800});
+  label(root, publicRecap ? "Year-End Diff · Public GitHub" : deck.mode === "demo" ? "Year-End Diff · Demo data" : "Year-End Diff",
+        92, 1256, 540, 27, {fill: INK, weight: 650});
+  if (card.private || card.layout === "share") {
+    label(root, card.private ? "Private card" : String(publicRecap?.year ?? deck.year), 738, 1256, 250, 27,
+          {right: true, fill: accent});
+  }
+}
+
+function renderCard() {
+  const card = cards[index];
+  const [base, color, accent] = themes[card.theme];
+  const family = motifs[card.motif % motifs.length];
+  const variant = Math.floor(card.motif / motifs.length);
+  const description = publicRecap
+    ? [card.title, `@${publicRecap.login}, ${publicRecap.year}`, ...card.items.map(([name, value]) => `${name} ${value}`)].join(". ")
+    : card.title;
+  stage.replaceChildren();
+  const root = svg(stage, "svg", { xmlns: NS, viewBox: `0 0 ${W} ${H}`, width: W, height: H, overflow: "hidden",
+    role: "img", "aria-label": description, "data-motif": `${family}-${variant}`, "data-theme": card.theme });
+  background(root, card, base, color, accent);
+  const X = 92, WIDTH = 896;
+  if (publicRecap) {
+    heading(root, card.title, X, 277, WIDTH, 88, 2, {weight: 780});
+    const [[heroLabel, heroNumber], ...supporting] = card.items;
+    const display = value => typeof value === "number" ? decimal.format(value) : value;
+    label(root, display(heroNumber), X, 680, WIDTH, 256, {fill: accent, weight: 800});
+    label(root, heroLabel, X + 6, 765, WIDTH - 6, 49, {weight: 650});
+    supporting.forEach(([name, value], i) => {
+      const y = 921 + i * 94;
+      svg(root, "path", {d: `M${X} ${y - 55} H${X + WIDTH}`, stroke: accent, opacity: ".33"});
+      label(root, name, X, y, 650, 36, {weight: 550});
+      label(root, display(value), 754, y, 234, 47, {right: true, fill: accent, weight: 750});
+    });
+    label(root, card.unit, X, 1130, WIDTH, 30, {weight: 550});
+    return;
+  }
+  if (card.layout === "cover") {
+    label(root, String(deck.year), X, 518, WIDTH, 252, {weight: 800, fill: accent});
+    heading(root, card.id === "cover" ? "in Diff" : card.title, X, 720, WIDTH, 188, 1, {weight: 800});
+    heading(root, card.unit, X + 9, 842, WIDTH - 18, 48, 2, {weight: 550});
+    if (card.quip) heading(root, card.quip, X + 9, 1052, WIDTH - 18, 40, 2, {italic: true, weight: 550});
+    return;
+  }
+
+  const headlineY = heading(root, card.title, X, 277, WIDTH, card.layout === "quiz" ? 78 : 92, 2, {weight: 780});
+  if (card.layout === "metric") {
+    const numeric = typeof card.value === "number";
+    const valueY = heading(root, numeric ? decimal.format(card.value) : card.value,
+                           X, 654, WIDTH, numeric ? 248 : 144, numeric ? 1 : 2, {fill: accent, weight: 800});
+    heading(root, card.unit, X + 5, valueY + 110, WIDTH - 10, 40, 2, {weight: 550});
+  }
+  if (card.layout === "hist") {
+    const step = WIDTH / Math.max(card.bins.length, 1);
+    const ceiling = Math.max(1, ...card.bins);
+    svg(root, "path", {d: `M${X} 809 H${X + WIDTH}`, stroke: accent, opacity: ".4", "stroke-width": 2});
+    card.bins.forEach((value, i) => {
+      const size = Math.max(3, value / ceiling * 352);
+      svg(root, "rect", {x: X + i * step + 4, y: 806 - size, width: Math.max(1, step - 8),
+        height: size, rx: 7, fill: accent, opacity: value ? ".93" : ".4"});
+    });
+    const hour = card.bins.length === 24;
+    if (card.bins.length === 12 || hour) {
+      label(root, hour ? "00:00" : "Jan", X, 858, 147, 28, {mono: true});
+      label(root, hour ? "12:00" : "Jul", 500, 858, 147, 28, {mono: true});
+      label(root, hour ? "23:00" : "Dec", 856, 858, 131, 28, {mono: true, right: true});
+    }
+    heading(root, card.unit, X, 945, WIDTH, 35, 2, {weight: 580});
+  }
+  if (["bars", "list", "share"].includes(card.layout)) {
+    const isBars = card.layout === "bars";
+    const isShare = card.layout === "share";
+    const ceiling = Math.max(1, ...card.items.map(item => Number(item[1]) || 0));
+    const step = Math.min(129, 514 / Math.max(1, card.items.length));
+    const top = Math.max(435, headlineY + 80);
+    card.items.forEach(([name, value], i) => {
+      const y = top + step * i;
+      label(root, name, X, y, 600, isShare ? 43 : 38, {weight: 550});
+      label(root, typeof value === "number" ? decimal.format(value) : value,
+            707, y, 281, isShare ? 58 : 42, {right: true, fill: accent, weight: 750});
+      if (isBars) {
+        const width = WIDTH * Math.min(1, Number(value) / ceiling);
+        svg(root, "rect", {x: X, y: y + 19, width: WIDTH, height: 8, rx: 4, fill: accent, opacity: ".19"});
+        if (width > 0) svg(root, "rect", {x: X, y: y + 19, width, height: 8, rx: 4, fill: accent});
+      } else if (i < card.items.length - 1) {
+        svg(root, "path", {d: `M${X} ${y + 24} H${X + WIDTH}`, stroke: accent, opacity: ".25"});
+      }
+    });
+    if (card.unit) heading(root, card.unit, X, top + step * (card.items.length - 1) + 76, WIDTH, 34, 1);
+  }
+  if (card.layout === "quiz") {
+    // Browser controls sit over this artwork. PNG export uses the artwork by itself.
+    const panel = svg(root, "g", {"data-quiz-art": "", "aria-hidden": "true"});
+    card.options.forEach((option, i) => {
+      const y = 466 + i * 112;
+      const correct = answers.has(index) && i === card.answer;
+      const incorrect = !correct && answers.get(index) === i;
+      const ink = correct ? "#201735" : INK;
+      svg(panel, "rect", {x: X, y, width: WIDTH, height: 94, rx: 47,
+        fill: correct ? accent : "#1c163c", "fill-opacity": correct ? 1 : ".42",
+        stroke: incorrect ? "#ffa6aa" : accent, "stroke-opacity": correct || incorrect ? 1 : ".6", "stroke-width": 2});
+      label(panel, String.fromCharCode(65 + i), X + 40, y + 62, 46, 31, {fill: correct ? ink : accent, mono: true});
+      label(panel, option, X + 110, y + 63, WIDTH - 222, 44, {fill: ink});
+      if (correct || incorrect) {
+        svg(panel, "path", {
+          d: correct ? "M0 14 l11 11 21 -23" : "M4 4 l24 24 M28 4 l-24 24",
+          transform: `translate(${X + WIDTH - 88} ${y + 32})`,
+          fill: "none", stroke: ink, "stroke-width": 5, "stroke-linecap": "round", "stroke-linejoin": "round",
+          "data-mark": correct ? "correct" : "incorrect"
+        });
+      }
+    });
+  }
+  if (card.layout === "poem") {
+    card.lines.forEach((line, i) => label(root, line, X, 521 + i * 118, WIDTH, 60,
+                                         {fill: i === 1 ? accent : INK, weight: 650, italic: true}));
+  }
+  if (card.quip) {
+    svg(root, "path", {d: `M${X} 1083 h44`, stroke: accent, "stroke-width": 4, "stroke-linecap": "round"});
+    heading(root, card.quip, X, 1146, WIDTH, 38, 2, {weight: 570, italic: true});
+  }
+}
+
+function schedule() {
+  clearTimeout(timer);
+  const waiting = cards[index].layout === "quiz" && !answers.has(index);
+  if (autoplay && !waiting && index + 1 < cards.length) timer = setTimeout(() => show(index + 1), 8000);
+}
+
+function setAutoplay(active) {
+  autoplay = active;
+  $("autoplay").setAttribute("aria-pressed", String(active));
+  $("autoplay").textContent = active ? "Pause autoplay" : "Autoplay";
+}
+
+function setStory(nextCards, first) {
+  setAutoplay(false);
+  cards = nextCards;
+  sharesAt = cards.findIndex(card => card.layout === "share");
+  $("share").hidden = sharesAt < 0;
+  progress.replaceChildren(...cards.map(() => document.createElement("span")));
+  show(first);
+}
+
+function markQuiz(card) {
+  const picked = answers.get(index);
+  [...quiz.querySelectorAll("button")].forEach((button, choice) => {
+    const result = choice === card.answer ? "correct" : choice === picked ? "incorrect" : "";
+    button.dataset.result = result;
+    button.setAttribute("aria-disabled", "true");
+    if (result) button.setAttribute("aria-label", card.options[choice] + (result === "correct" ? ", correct answer" : ", your answer"));
+    button.lastElementChild.textContent = result === "correct" ? "✓" : result === "incorrect" ? "×" : "";
+  });
+}
+
+function show(to) {
+  index = Math.max(0, Math.min(to, cards.length - 1));
+  const card = cards[index];
+  const atEnd = index === cards.length - 1;
+  const [, color, accent] = themes[card.theme];
+  document.documentElement.style.setProperty("--card-color", color);
+  document.documentElement.style.setProperty("--card-accent", accent);
+  stage.toggleAttribute("data-navigable", card.layout !== "quiz" && cards.length > 1);
+  renderCard();
+  $("counter").value = `${index + 1} / ${cards.length}`;
+  $("counter").dataset.total = cards.length;
+  $("prev").disabled = index === 0;
+  $("next").disabled = atEnd;
+  $("encore").hidden = !atEnd || cards.length < 2;
+  $("more").hidden = cards !== highlights || extraCards.length === 0;
+  if (atEnd && autoplay) setAutoplay(false);
+  [...progress.children].forEach((step, i) => {
+    step.classList.toggle("seen", i < index);
+    step.classList.toggle("current", i === index);
+  });
+  $("share").disabled = index === sharesAt;
+  $("sharing").hidden = Boolean(publicRecap) || card.layout !== "share";
+  if (!$("sharing").hidden) prepareShareImage();
+  quiz.hidden = card.layout !== "quiz";
+  [...quiz.querySelectorAll("button")].forEach(button => button.remove());
+  if (!quiz.hidden) {
+    card.options.forEach((option, choice) => {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "quiz-choice";
+      button.title = option;
+      for (const [cssClass, text] of [
+        ["quiz-letter", String.fromCharCode(65 + choice)], ["quiz-option", option], ["quiz-result", ""]
+      ]) {
+        const span = document.createElement("span");
+        span.className = cssClass;
+        span.textContent = text;
+        if (cssClass !== "quiz-option") span.setAttribute("aria-hidden", "true");
+        button.append(span);
+      }
+      quiz.append(button);
+      button.addEventListener("click", () => {
+        if (answers.has(index)) return;
+        answers.set(index, choice);
+        renderCard();
+        markQuiz(card);
+        $("status").textContent = choice === card.answer ? "Correct." : "The answer is " + card.options[card.answer] + ".";
+        schedule();
+      });
+    });
+    if (answers.has(index)) markQuiz(card);
+  }
+  $("status").textContent = "";
+  schedule();
+}
+
+function filename(card = cards[index]) {
+  if (publicRecap) return `year-end-diff-${publicRecap.login.toLowerCase()}-${publicRecap.year}.png`;
+  return `year-in-diff-${deck.year}-${card.id}.png`;
+}
+
+function asPng() {
+  return new Promise((resolve, reject) => {
+    const svgText = new XMLSerializer().serializeToString(stage.firstElementChild);
+    const url = URL.createObjectURL(new Blob([svgText], {type: "image/svg+xml;charset=utf-8"}));
+    const image = new Image();
+    image.onload = () => {
+      URL.revokeObjectURL(url);
+      const canvas = document.createElement("canvas");
+      canvas.width = W;
+      canvas.height = H;
+      try {
+        canvas.getContext("2d").drawImage(image, 0, 0, W, H);
+        canvas.toBlob(blob => blob ? resolve(blob) : reject(new Error("PNG unavailable")), "image/png");
+      } catch (error) {
+        reject(error);
+      }
+    };
+    image.onerror = () => {
+      URL.revokeObjectURL(url);
+      reject(new Error("Card image unavailable"));
+    };
+    image.src = url;
+  });
+}
+
+async function prepareShareImage() {
+  if (shareImage || preparingShareImage || !navigator.share || !navigator.canShare) return;
+  preparingShareImage = true;
+  try {
+    const name = filename();
+    const image = new File([await asPng()], name, {type: "image/png"});
+    if (navigator.canShare({files: [image]})) {
+      shareImage = image;
+      $("native-share-row").hidden = false;
+    }
+  } catch {
+    // The PNG download and the platform links remain available.
+  } finally {
+    preparingShareImage = false;
+  }
+}
+
+$("share-image").addEventListener("click", async () => {
+  if (!shareImage) return;
+  try {
+    await navigator.share({files: [shareImage]});
+  } catch (error) {
+    if (error.name !== "AbortError") $("status").textContent = "Use Download PNG to attach the image yourself.";
+  }
+});
+
+$("download").addEventListener("click", async () => {
+  const name = filename();
+  try {
+    const link = document.createElement("a");
+    link.download = name;
+    link.href = URL.createObjectURL(await asPng());
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 30000);
+    $("status").textContent = "Downloaded " + name + ".";
+  } catch {
+    $("status").textContent = "PNG export failed. Try opening the deck in Chromium, Firefox, or Safari.";
+  }
+});
+$("copy").addEventListener("click", async () => {
+  try {
+    if (!navigator.clipboard || typeof ClipboardItem !== "function") throw new Error("Clipboard unavailable");
+    await navigator.clipboard.write([new ClipboardItem({"image/png": asPng()})]);
+    $("status").textContent = "PNG copied.";
+  } catch {
+    $("status").textContent = "Clipboard access is unavailable. Use Download PNG.";
+  }
+});
+$("prev").addEventListener("click", () => show(index - 1));
+$("next").addEventListener("click", () => show(index + 1));
+stage.addEventListener("click", event => {
+  if (!stage.hasAttribute("data-navigable")) return;
+  const {left, width} = stage.getBoundingClientRect();
+  show(index + (event.clientX - left < width * .25 ? -1 : 1));
+});
+$("share").addEventListener("click", () => show(sharesAt));
+$("autoplay").addEventListener("click", () => {
+  if (!autoplay && index === cards.length - 1 && cards.length > 1) show(0);
+  setAutoplay(!autoplay && cards.length > 1);
+  schedule();
+});
+$("more").addEventListener("click", () => {
+  const first = highlightShare < 0 ? highlights.length : highlightShare;
+  setStory([...highlights.slice(0, first), ...extraCards, ...highlights.slice(first)], first);
+  $("deck-player").focus();
+});
+$("replay").addEventListener("click", () => {
+  answers.clear();
+  setStory(highlights, 0);
+  $("deck-player").focus();
+});
+$("start-demo").hidden = false;
+$("start-demo").addEventListener("click", () => {
+  if (index >= cards.length - 1) show(0);
+  if (index === 0) show(1);
+  $("deck-player").focus({preventScroll: true});
+  if (matchMedia("(max-width: 759px)").matches) $("deck-player").scrollIntoView({block: "start"});
+});
+document.addEventListener("keydown", event => {
+  if (event.altKey || event.metaKey || event.ctrlKey || event.repeat) return;
+  if (event.target instanceof HTMLInputElement || publicRecap) return;
+  if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
+    event.preventDefault();
+    show(index + (event.key === "ArrowLeft" ? -1 : 1));
+  }
+});
+progress.hidden = false;
+$("deck-controls").hidden = false;
+$("source").textContent = deck.mode === "demo" ? "Sample data" : String(deck.year);
+setStory(highlights, 0);
+</script>
+<script>
+"use strict";
+(() => {
+  const shell = document.querySelector(".web-demo");
+  const form = $("public-form");
+  const input = $("github-username");
+  const player = $("deck-player");
+  const formStatus = $("public-status");
+  const shareInput = $("public-link");
+  const defaultTitle = document.title;
+  const sessionCards = new Map();
+  const apiRoot = "https://api.github.com";
+  let pending = null;
+
+  function githubLogin(value) {
+    const login = value.trim().replace(/^@/, "");
+    return /^(?!.*--)[a-z\d](?:[a-z\d-]{0,37}[a-z\d])?$/i.test(login) ? login : "";
+  }
+
+  function cardURL(login, year) {
+    const url = new URL(location.href);
+    url.search = "";
+    url.hash = "";
+    if (login) {
+      url.searchParams.set("u", login.toLowerCase());
+      url.searchParams.set("y", String(year));
+    }
+    return url;
+  }
+
+  async function github(path, signal) {
+    const response = await fetch(apiRoot + path, {
+      signal, credentials: "omit", referrerPolicy: "no-referrer",
+      headers: { Accept: "application/vnd.github+json" }
+    });
+    if (response.status === 404 && path.startsWith("/users/")) {
+      throw new Error("GitHub couldn’t find that profile. Check the username and try again.");
+    }
+    if (response.status === 403 || response.status === 429) {
+      throw new Error("GitHub is limiting public requests. Wait a little and try again.");
+    }
+    if (!response.ok) throw new Error("GitHub didn’t return public activity. Try again in a moment.");
+    return response.json();
+  }
+
+  function search(kind, query, perPage, signal) {
+    const params = new URLSearchParams({q: query, per_page: String(perPage)});
+    return github(`/search/${kind}?${params}`, signal);
+  }
+
+  function searchTotal(result) {
+    if (!result || !Array.isArray(result.items) || !Number.isSafeInteger(result.total_count) ||
+        result.total_count < 0 || result.total_count < result.items.length) return null;
+    if (result.incomplete_results) return result.items.length ? `≥${decimal.format(result.items.length)}` : null;
+    return result.total_count;
+  }
+
+  function outsideRepositories(pulls, login) {
+    const repos = new Set();
+    if (!Array.isArray(pulls?.items)) return repos;
+    for (const item of pulls.items) {
+      const match = /^https:\/\/api\.github\.com\/repos\/([a-z0-9-]+)\/([a-z0-9_.-]+)$/i.exec(item?.repository_url);
+      if (match && match[1].toLowerCase() !== login.toLowerCase()) repos.add(`${match[1]}/${match[2]}`.toLowerCase());
+    }
+    return repos;
+  }
+
+  async function loadPublicCard(login, year, signal) {
+    const profile = await github(`/users/${encodeURIComponent(login)}`, signal);
+    const canonical = typeof profile?.login === "string" ? githubLogin(profile.login) : "";
+    if (!canonical || profile.type === "Organization") {
+      throw new Error("Enter a personal GitHub username to make a card.");
+    }
+    const period = `${year}-01-01..${year}-12-31`;
+    const [prs, merged] = await Promise.allSettled([
+      search("issues", `is:pr author:${canonical} created:${period}`, 30, signal),
+      search("issues", `is:pr is:merged author:${canonical} merged:${period}`, 1, signal)
+    ]);
+    const pullCount = searchTotal(prs.value);
+    const mergedCount = searchTotal(merged.value);
+    if (pullCount === null && mergedCount === null) {
+      const rejection = [prs, merged].find(result => result.status === "rejected");
+      throw rejection?.reason ?? new Error("GitHub didn’t return enough public activity. Try again in a moment.");
+    }
+    const outside = outsideRepositories(prs.value, canonical);
+    const items = [];
+    if (pullCount !== null) items.push(["Public PRs opened", pullCount]);
+    if (mergedCount !== null) items.push(["Public PRs merged", mergedCount]);
+    if (outside.size) {
+      const complete = pullCount === prs.value.items.length;
+      items.push(["Other owners’ repos", complete ? outside.size : `≥${decimal.format(outside.size)}`]);
+    }
+    if (pullCount === 0 && mergedCount !== null && mergedCount !== 0) {
+      [items[0], items[1]] = [items[1], items[0]];
+    }
+
+    const partial = pullCount === null || mergedCount === null ||
+      Boolean(prs.value?.incomplete_results || merged.value?.incomplete_results);
+    return {
+      login: canonical, year, partial,
+      card: {
+        id: "public", layout: "share", items,
+        title: outside.size ? "Beyond your own repos" :
+          partial || items.some(([, value]) => value !== 0) ? `${year} in diff` : "A quiet year for public PRs",
+        unit: partial ? "Available public GitHub results" : "Public activity found by GitHub search",
+        theme: outside.size ? 2 : 0, motif: outside.size ? 5 : 0
+      }
+    };
+  }
+
+  function setBusy(busy, shared) {
+    form.setAttribute("aria-busy", String(busy));
+    player.setAttribute("aria-busy", String(busy));
+    shell.classList.toggle("loading-shared", busy && shared);
+    $("create-card").textContent = busy ? "Looking up…" : "Make my card";
+  }
+
+  function showLookup() {
+    pending?.abort();
+    pending = null;
+    setBusy(false, false);
+    shell.classList.remove("showing-public");
+    $("public-entry").hidden = false;
+    $("public-result-intro").hidden = true;
+    $("public-actions").hidden = true;
+    shareInput.hidden = true;
+    document.title = defaultTitle;
+    $("source").textContent = "Sample data";
+    formStatus.textContent = "";
+    if (publicRecap) {
+      publicRecap = null;
+      answers.clear();
+      setStory(highlights, 0);
+    }
+  }
+
+  function showPublic(rec, focus) {
+    publicRecap = rec;
+    shell.classList.add("showing-public");
+    $("public-entry").hidden = true;
+    $("public-result-intro").hidden = false;
+    $("public-actions").hidden = false;
+    shareInput.hidden = true;
+    shareInput.value = cardURL(rec.login, rec.year).href;
+    $("source").textContent = "Public GitHub";
+    document.title = `@${rec.login} · ${rec.year} · Year-End Diff`;
+    $("public-details").textContent = rec.partial
+      ? "GitHub returned partial public results. Some activity may be missing."
+      : `@${rec.login} · ${rec.year} public GitHub activity. This link refreshes from GitHub when opened.`;
+    setStory([rec.card], 0);
+    if (focus) player.focus();
+  }
+
+  async function openPublic(login, year, shared) {
+    pending?.abort();
+    const controller = new AbortController();
+    pending = controller;
+    const key = `${login.toLowerCase()}:${year}`;
+    const timeout = setTimeout(() => controller.abort(), 12000);
+    input.removeAttribute("aria-invalid");
+    formStatus.textContent = `Looking up @${login} on GitHub…`;
+    setBusy(true, shared);
+    try {
+      const cached = sessionCards.get(key);
+      const rec = cached && cached.until > Date.now() ? cached.rec : await loadPublicCard(login, year, controller.signal);
+      if (pending !== controller) return;
+      if (!rec.partial && (!cached || cached.until <= Date.now())) {
+        if (sessionCards.size >= 10) sessionCards.delete(sessionCards.keys().next().value);
+        sessionCards.set(key, {rec, until: Date.now() + 5 * 60 * 1000});
+      }
+      const url = cardURL(rec.login, rec.year);
+      if (location.protocol !== "file:" && url.href !== location.href) {
+        if (shared) history.replaceState(null, "", url);
+        else history.pushState(null, "", url);
+      }
+      showPublic(rec, !shared);
+    } catch (error) {
+      if (pending !== controller) return;
+      formStatus.textContent = controller.signal.aborted ? "GitHub took too long to reply. Try again." :
+        error instanceof TypeError || error instanceof SyntaxError
+          ? "Couldn’t reach GitHub. Check your connection and try again."
+          : error.message;
+    } finally {
+      clearTimeout(timeout);
+      if (pending === controller) {
+        pending = null;
+        setBusy(false, false);
+      }
+    }
+  }
+
+  form.addEventListener("submit", event => {
+    event.preventDefault();
+    const login = githubLogin(input.value);
+    if (!login) {
+      formStatus.textContent = "Enter a GitHub username, such as octocat.";
+      input.setAttribute("aria-invalid", "true");
+      input.focus();
+      return;
+    }
+    openPublic(login, deck.year, false);
+  });
+
+  $("make-yours").addEventListener("click", () => {
+    if (location.protocol !== "file:") history.pushState(null, "", cardURL());
+    showLookup();
+    input.value = "";
+    input.focus();
+  });
+
+  $("share-public").addEventListener("click", async () => {
+    if (location.protocol === "file:") {
+      $("status").textContent = "Open the hosted page to share a link, or download the PNG here.";
+      return;
+    }
+    const url = shareInput.value;
+    try {
+      if (navigator.share && navigator.canShare?.({url})) {
+        await navigator.share({url, title: document.title});
+      } else {
+        await navigator.clipboard.writeText(url);
+        $("status").textContent = "Link copied.";
+      }
+    } catch (error) {
+      if (error.name === "AbortError") return;
+      shareInput.hidden = false;
+      shareInput.focus();
+      shareInput.select();
+      $("status").textContent = "Copy the selected link to share the card.";
+    }
+  });
+
+  function openFromURL() {
+    showLookup();
+    const params = new URLSearchParams(location.search);
+    const raw = params.get("u");
+    input.value = raw?.slice(0, 40) ?? "";
+    if (raw === null) return;
+    const login = githubLogin(raw);
+    const rawYear = params.get("y") ?? String(deck.year);
+    const year = /^\d{4}$/.test(rawYear) ? Number(rawYear) : 0;
+    if (!login || year < 2009 || year > Math.max(deck.year, new Date().getUTCFullYear())) {
+      formStatus.textContent = "This card link is incomplete. Enter a GitHub username to make a new one.";
+      return;
+    }
+    openPublic(login, year, true);
+  }
+
+  form.hidden = false;
+  window.addEventListener("popstate", openFromURL);
+  openFromURL();
+})();
+
+</script>
+</body>
+</html>
