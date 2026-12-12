@@ -28,7 +28,8 @@ jobs:
           go-version-file: skills/year-in-diff/go.mod
           cache: false
       - run: go -C skills/year-in-diff vet ./...
-      - run: go -C skills/year-in-diff test -count=1 ./...
+      - name: Run Go tests
+        run: go -C skills/year-in-diff test -count=1 ${{ runner.os == 'Linux' && '-race' || '' }} ./...
         env:
           YID_FIXTURE_DIR: ${{ github.workspace }}/output/decks
       - run: go -C skills/year-in-diff run . demo --output-dir "$GITHUB_WORKSPACE/output/smoke"

@@ -3,6 +3,10 @@
 NimbleEngineer21 maintains the official repository. The MIT license permits
 forks and independent changes.
 
+When updating a GitHub Action, resolve its release tag to a full commit SHA
+in the action's official repository. Update the SHA and version comment
+together wherever CI and the release workflow use that action.
+
 ## Add an adapter
 
 1. Resolve the authenticated viewer and keep provider-specific filtering and
