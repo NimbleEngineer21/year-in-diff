@@ -31,7 +31,15 @@ func demo(year int) summary {
 		key := fmt.Sprint(i)
 		rows = append(rows, row{Kind: "commit", Source: "github", ID: key, Actor: "riya", At: at, Group: group, Label: commitTypes[random.Intn(len(commitTypes))] + ": make a change"})
 		if i%4 == 0 {
-			rows = append(rows, row{Kind: "pr", Source: "github", ID: key, Actor: "riya", At: at, Group: group, Done: at.AddDate(0, 0, 2)})
+			rows = append(rows, row{Kind: "pr", Source: "github", ID: key, Actor: "riya", At: at, Group: group, Done: at.AddDate(0, 0, 2), ReviewsKnown: true})
+			reviewer := []string{"kavi", "robin", "copilot[bot]", "riya", ""}[(i/4)%5]
+			if reviewer != "" {
+				rows = append(rows, row{Kind: "review", Source: "github", ID: "pr-review-" + key, PullRequestID: key,
+					Actor: reviewer, Target: "riya", At: at.Add(12 * time.Hour), Group: group})
+			}
+			if i%16 == 0 && group == repos[0] {
+				rows = append(rows, row{Kind: "direct_push", Source: "github", ID: "push-" + key, Actor: "riya", At: at, Group: group})
+			}
 		}
 		if i%3 == 0 {
 			a, b := "riya", peers[random.Intn(len(peers))]
@@ -53,8 +61,11 @@ func demo(year int) summary {
 		row{Kind: "repo_created", Source: "github", ID: "created", Actor: "riya", Group: repos[1], At: atDay(20)},
 		row{Kind: "repo_archived", Source: "github", ID: "archived", Actor: "riya", Group: "riya/cabinet", At: atDay(175)})
 	for i := range rows {
-		if rows[i].Group == repos[2] || rows[i].Group == repos[3] {
+		switch rows[i].Group {
+		case repos[2], repos[3]:
 			rows[i].Repo = repositoryFacts{ownerType: "Organization", publicLicensed: rows[i].Group == repos[3], ownerID: rows[i].Group}
+		case repos[0], repos[1], repos[4]:
+			rows[i].Repo.ownerType = "User"
 		}
 	}
 	rows = append(rows, row{Kind: "commit", Source: "github", ID: "past-org", Actor: "riya", At: atDay(-85), Group: repos[2], Repo: repositoryFacts{ownerType: "Organization", ownerID: repos[2]}})

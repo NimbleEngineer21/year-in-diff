@@ -37,3 +37,31 @@ node tests/browser.mjs output/decks
 Node and Playwright are for browser verification. The tagged release workflow
 builds per-platform bundles with a pinned toolchain and generates provenance attestations and checksums. Pass a second output directory to
 the browser test to export the synthetic README frames.
+
+## Publish the static recap
+
+Build the public page from the source checkout.
+
+```sh
+go -C skills/year-in-diff run . web-demo --output ../../dist/index.html
+```
+
+GitHub Pages serves the root of the `gh-pages` branch. Update that branch with
+the generated `index.html` and keep `.nojekyll`. Preserve the `CNAME` file
+GitHub creates when a custom domain is configured. Use the synthetic build for
+this branch and keep personal deck exports local.
+
+### Connect yearenddiff.com after registration
+
+1. In your GitHub account's **Settings → Pages**, add `yearenddiff.com` and
+   verify ownership using the TXT record GitHub gives you.
+2. In **Repository Settings → Pages**, save `yearenddiff.com` as the custom domain.
+3. At your DNS provider, set four apex `A` records for `@`, one per GitHub Pages
+   address. Use `185.199.108.153`, `185.199.109.153`, `185.199.110.153`, and
+   `185.199.111.153`. If you also want a `www` address, add a `CNAME` from
+   `www` to `nimbleengineer21.github.io`. Use **DNS only** for these records in
+   Cloudflare.
+4. Turn on **Enforce HTTPS** when GitHub makes it available. Open both the home
+   page and a shared card on the new domain.
+
+[GitHub Pages custom domains](https://docs.github.com/en/pages/configuring-a-custom-domain-for-your-github-pages-site/managing-a-custom-domain-for-your-github-pages-site)

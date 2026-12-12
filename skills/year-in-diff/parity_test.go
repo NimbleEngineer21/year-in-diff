@@ -42,7 +42,7 @@ func TestPythonSummaryParity(t *testing.T) {
 			got := analyze(rows, 2026, map[string]string{"github": "self"}, analysisOptions{Zone: time.UTC, Labels: true, Mode: "code-only", Percentile: c.Percentile})
 			// Repository activity is an additive feature after the Python cutover.
 			got.Cards = slices.DeleteFunc(got.Cards, func(c card) bool {
-				return c.ID == "repo_lifecycle" || c.ID == "outside_repos" || c.ID == "new_org_work"
+				return c.ID == "repo_lifecycle" || c.ID == "outside_repos" || c.ID == "new_org_work" || c.ID == "repo_comeback"
 			})
 			for _, key := range []string{"repositories_created", "repositories_archived", "repositories_quiet",
 				"external_repositories", "external_contributions", "licensed_public_repositories", "new_orgs_in_activity"} {

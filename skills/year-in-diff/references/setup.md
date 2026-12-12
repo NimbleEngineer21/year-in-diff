@@ -79,3 +79,9 @@ license and public visibility. The organization card requires prior-year
 organization activity and compares stable organization IDs across two years.
 It covers the fetched PRs, reviews, and authored default-branch commits.
 It does not report membership or activity outside those records.
+
+Review paths count the viewer's PRs opened in the reporting year and review
+records submitted before the end of that year. The direct-push card counts
+only activity GitHub returned for the viewer on the current default branch of
+repositories discovered from their work. Repository permissions, API coverage,
+and the live run's time budget can limit the count.

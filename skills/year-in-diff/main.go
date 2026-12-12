@@ -18,7 +18,7 @@ var version = "dev"
 
 func main() {
 	if err := run(os.Args[1:], os.Stdin, os.Stdout); err != nil {
-		fmt.Fprintln(os.Stderr, "Year in Diff:", err)
+		fmt.Fprintln(os.Stderr, "Year-End Diff:", err)
 		os.Exit(1)
 	}
 }
@@ -29,7 +29,7 @@ func run(args []string, input io.Reader, output io.Writer) error {
 	}
 	switch args[0] {
 	case "-h", "--help", "help":
-		fmt.Fprintln(output, "Usage: year-in-diff [demo | preflight | live | login PROVIDER | render SUMMARY | play SUMMARY | version]")
+		fmt.Fprintln(output, "Usage: year-in-diff [demo | web-demo | preflight | live | login PROVIDER | render SUMMARY | play SUMMARY | version]")
 	case "version", "--version":
 		fmt.Fprintln(output, version)
 	case "preflight":
@@ -38,6 +38,25 @@ func run(args []string, input io.Reader, output io.Writer) error {
 		return live(args[1:], output)
 	case "login":
 		return login(args[1:], output)
+	case "web-demo":
+		f := flag.NewFlagSet("web-demo", flag.ContinueOnError)
+		year := f.Int("year", 2026, "Year to demonstrate")
+		out := f.String("output", "dist/index.html", "Static page output path")
+		if err := f.Parse(args[1:]); err != nil {
+			return err
+		}
+		if f.NArg() != 0 || *year < 2009 || *year > time.Now().Year() {
+			return errors.New("choose a year from 2009 through this year")
+		}
+		s := demo(*year)
+		cards, err := choose(s, nil, false)
+		if err != nil {
+			return err
+		}
+		if err = writeDeck(s, *out, cards, additionalCards(s, cards), true); err != nil {
+			return err
+		}
+		fmt.Fprintln(output, "Web demo", absolute(*out))
 	case "demo":
 		f := flag.NewFlagSet("demo", flag.ContinueOnError)
 		year := f.Int("year", time.Now().Year(), "Year to demonstrate")

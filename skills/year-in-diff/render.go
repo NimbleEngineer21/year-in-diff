@@ -18,13 +18,17 @@ import (
 //go:embed assets/deck.html
 var deckTemplate string
 
+//go:embed assets/public-recap.js
+var publicRecapScript string
+
 var motifs = []int{0, 10, 7, 20, 3, 13, 26, 8, 14, 5, 18, 2, 11, 21, 4, 29, 16, 24, 1, 17, 9, 15, 22, 12, 27, 6, 30, 25, 19, 23, 28, 31, 32, 33, 34, 35, 36, 37, 38, 39}
 var themes = []int{0, 2, 1, 4, 5, 3}
-var defaultOrder = []string{"totals", "top_repos", "repo_lifecycle", "outside_repos", "new_org_work", "percentile", "chronotype", "quiz", "haiku", "taste_shift", "review_duet", "tickets_done", "commits", "commit_mix", "docs", "monthly", "archetype", "reviews_given", "code_twin", "peak_month"}
+var defaultOrder = []string{"totals", "workflow", "repo_comeback", "direct_pushes", "top_repos", "repo_lifecycle", "outside_repos", "new_org_work", "percentile", "chronotype", "quiz", "haiku", "taste_shift", "review_duet", "tickets_done", "commits", "commit_mix", "docs", "monthly", "archetype", "reviews_given", "code_twin", "peak_month"}
 var safeID = regexp.MustCompile(`^[a-z0-9_-]{1,40}$`)
 var demoQuips = map[string]string{
 	"cover": "For the changes that made it out of the draft.", "totals": "Small changes add up fast.",
 	"top_repos": "Some tabs never really closed.", "review_duet": "A good back-and-forth beats a solo.",
+	"repo_comeback": "Some tabs are worth reopening.", "direct_pushes": "Sometimes the shortest route wins.",
 	"commit_mix": "The year had a little of everything.", "docs": "Future you says thanks.",
 	"haiku": "One last change before you close the laptop.",
 }
@@ -256,20 +260,58 @@ func renderDeck(s summary, out string, selected *selection, all bool) ([]card, e
 	if err != nil {
 		return nil, err
 	}
+	var more []card
+	if selected == nil && !all {
+		more = additionalCards(s, cards)
+	}
+	return cards, writeDeck(s, out, cards, more, false)
+}
+
+func additionalCards(s summary, highlights []card) []card {
+	used := make(map[string]bool, len(highlights))
+	for _, c := range highlights {
+		used[c.ID] = true
+	}
+	var more []card
+	for _, c := range s.Cards {
+		if used[c.ID] || c.Private || c.ID == "cover" || c.ID == "share" {
+			continue
+		}
+		index := len(highlights) + len(more)
+		if index >= len(motifs) {
+			break
+		}
+		if q, ok := demoQuips[c.ID]; s.Mode == "demo" && ok {
+			c.Quip = q
+		}
+		cleaned, err := cleanCard(c, index)
+		if err == nil {
+			more = append(more, cleaned)
+		}
+	}
+	return more
+}
+
+func writeDeck(s summary, out string, cards, more []card, web bool) error {
 	data, err := json.Marshal(struct {
 		Year  int    `json:"year"`
 		Mode  string `json:"mode"`
 		Cards []card `json:"cards"`
-	}{s.Year, s.Mode, cards})
+		More  []card `json:"more,omitempty"`
+	}{s.Year, s.Mode, cards, more})
 	if err != nil {
-		return nil, err
+		return err
+	}
+	pageClass := "shell"
+	publicScript := ""
+	if web {
+		pageClass += " web-demo"
+		publicScript = "<script>\n" + publicRecapScript + "\n</script>"
 	}
 	// Replacer performs one pass so markers inside descriptions are left as data.
-	body := strings.NewReplacer("@@DATA@@", string(data), "@@FALLBACK@@", staticDeck(s, cards)).Replace(deckTemplate)
-	if err = writePrivate(out, []byte(body)); err != nil {
-		return nil, err
-	}
-	return cards, nil
+	body := strings.NewReplacer("@@DATA@@", string(data), "@@FALLBACK@@", staticDeck(s, cards),
+		"@@SHELL@@", pageClass, "@@PUBLIC_RECAP@@", publicScript).Replace(deckTemplate)
+	return writePrivate(out, []byte(body))
 }
 
 func asciiCard(c card, reveal bool) string {

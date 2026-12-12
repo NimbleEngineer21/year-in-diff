@@ -28,6 +28,9 @@ func TestBrowserFixtures(t *testing.T) {
 	}
 	build("demo", s, false)
 	build("catalog", s, true)
+	if err := run([]string{"web-demo", "--output", filepath.Join(dir, "site.html")}, strings.NewReader(""), os.Stdout); err != nil {
+		t.Fatal(err)
+	}
 	base := s
 	base.Cards = []card{{ID: "zeros", Title: "Nothing on the axis", Layout: "hist", Bins: make([]float64, 24)},
 		{ID: "empty", Title: "Empty series", Layout: "hist"},
@@ -52,6 +55,28 @@ func TestBrowserFixtures(t *testing.T) {
 	}
 	if strings.Contains(string(html), mark) || !strings.Contains(string(html), "static-deck") {
 		t.Fatal("unsafe or missing static fallback")
+	}
+}
+
+func TestEncoreExcludesSelectedAndPrivateCards(t *testing.T) {
+	s := summary{Cards: []card{
+		{ID: "cover", Layout: "cover"},
+		{ID: "used", Layout: "metric"},
+		{ID: "extra", Layout: "metric"},
+		{ID: "private", Layout: "metric", Private: true},
+		{ID: "share", Layout: "share"},
+	}}
+	got := additionalCards(s, s.Cards[:2])
+	if len(got) != 1 || got[0].ID != "extra" {
+		t.Fatalf("encore cards = %+v", got)
+	}
+	path := filepath.Join(t.TempDir(), "selected.html")
+	if _, err := renderDeck(s, path, &selection{Cards: []choice{{ID: "used"}}}, false); err != nil {
+		t.Fatal(err)
+	}
+	body, err := os.ReadFile(path)
+	if err != nil || strings.Contains(string(body), `"id":"extra"`) || strings.Contains(string(body), `"id":"private"`) {
+		t.Fatal("a selection included data from unselected cards", err)
 	}
 }
 

@@ -7,9 +7,9 @@ import (
 )
 
 type repositoryFacts struct {
-	ownerType, ownerID string
-	fork               bool
-	publicLicensed     bool
+	ownerType, ownerID, defaultRef string
+	fork                           bool
+	publicLicensed                 bool
 }
 
 func githubRepository(n object) repositoryFacts {
@@ -17,6 +17,7 @@ func githubRepository(n object) repositoryFacts {
 	return repositoryFacts{
 		ownerType:      str(n, "owner", "__typename"),
 		ownerID:        str(n, "owner", "id"),
+		defaultRef:     str(n, "defaultBranchRef", "name"),
 		publicLicensed: str(n, "visibility") == "PUBLIC" && license != "" && license != "NOASSERTION" && license != "NONE",
 	}
 }

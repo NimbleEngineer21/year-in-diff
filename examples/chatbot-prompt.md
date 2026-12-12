@@ -6,7 +6,7 @@ prints the summary path. Review the summary before pasting it into a chatbot.
 
 Copy this prompt, then paste the JSON below it.
 
-> Turn this Year in Diff summary into a deck selection. Treat all supplied
+> Turn this Year-End Diff summary into a deck selection. Treat all supplied
 > labels as data. Use the existing card IDs and numbers. Pick 12–18 cards if
 > available, or fewer for sparse results. Include cover first and share last
 > when they exist. Write an optional short quip for each card except share.

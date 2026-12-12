@@ -14,7 +14,7 @@ const ghViewer = "query { viewer { id login } }"
 const pageInfo = "pageInfo { hasNextPage endCursor }"
 const ghAuthor = "author { __typename login }"
 const ghReview = "id submittedAt state " + ghAuthor
-const ghRepo = "nameWithOwner owner { __typename id } visibility licenseInfo { spdxId }"
+const ghRepo = "nameWithOwner owner { __typename id } visibility licenseInfo { spdxId } defaultBranchRef { name }"
 const ghPR = "id createdAt updatedAt mergedAt title repository { " + ghRepo + " } " + ghAuthor
 
 func ghActor(n object) string {
@@ -26,11 +26,11 @@ func ghActor(n object) string {
 }
 func ghPull(n object) row {
 	return row{Kind: "pr", Source: "github", ID: str(n, "id"), At: instant(n, "createdAt"), Actor: ghActor(n),
-		Group: str(n, "repository", "nameWithOwner"), Repo: githubRepository(asObject(n["repository"])), Label: str(n, "title"), Done: instant(n, "mergedAt"), Revision: instant(n, "updatedAt")}
+		Group: str(n, "repository", "nameWithOwner"), Repo: githubRepository(asObject(n["repository"])), Label: str(n, "title"), Done: instant(n, "mergedAt"), Revision: instant(n, "updatedAt"), ReviewsKnown: true}
 }
 func ghReviewRow(n, pr object) row {
 	return row{Kind: "review", Source: "github", ID: str(n, "id"), At: instant(n, "submittedAt"),
-		Actor: ghActor(n), Target: ghActor(pr), Group: str(pr, "repository", "nameWithOwner"), Repo: githubRepository(asObject(pr["repository"])), Revision: instant(pr, "updatedAt")}
+		PullRequestID: str(pr, "id"), Actor: ghActor(n), Target: ghActor(pr), Group: str(pr, "repository", "nameWithOwner"), Repo: githubRepository(asObject(pr["repository"])), Revision: instant(pr, "updatedAt")}
 }
 func ghCommit(n object, repo, login string) row {
 	return row{Kind: "commit", Source: "github", ID: str(n, "oid"), At: instant(n, "authoredDate"), Actor: login, Group: repo, Label: str(n, "messageHeadline")}
@@ -317,6 +317,7 @@ func ghConnection(a *api, year int, loc *time.Location, cache responseCache, iss
 	lifecycle, archivesReady := ghRepositoryLifecycle(a, login, start, end)
 	out.Rows = append(out.Rows, lifecycle...)
 	out.ArchiveInventoryReady = archivesReady
+	out.Rows = append(out.Rows, ghDirectPushes(a, login, out.Rows, window{start, end})...)
 	return out, nil
 }
 

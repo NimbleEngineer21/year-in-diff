@@ -5,7 +5,7 @@ license: MIT
 compatibility: A Year in Diff executable for macOS, Linux, or Windows. A browser enables PNG export. Live collection requires provider network access.
 ---
 
-# Year in Diff
+# Year-End Diff
 
 For local collection and rendering, use the `year-in-diff` executable from the skill's `bin/` directory or your
 PATH. On Windows, the file is `year-in-diff.exe`. The official per-platform

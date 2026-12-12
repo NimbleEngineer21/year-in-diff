@@ -162,12 +162,140 @@ try {
   assert.ok(!(await touchPage.getByText("Use ← and → to move.", { exact: true }).isVisible()));
   await touchPage.close();
 
+  const site = await freshPage();
+  const requests = [];
+  site.on("request", request => {
+    if (/^https?:/.test(request.url())) requests.push(request.url());
+  });
+  await site.goto(pathToFileURL(path.join(folder, "site.html")).href);
+  assert.equal(await site.title(), "Year-End Diff");
+  assert.ok(await site.getByRole("heading", { name: "A year of changes." }).isVisible());
+  const siteStage = site.locator("#stage");
+  await site.getByRole("button", { name: "Start demo" }).click();
+  assert.equal(await site.locator("#deck-player:focus").count(), 1);
+  await site.keyboard.press("ArrowRight");
+  assert.ok(await siteStage.getByRole("img", { name: "A second set of eyes" }).isVisible());
+  await site.keyboard.press("ArrowRight");
+  assert.ok(await siteStage.getByRole("img", { name: "Back in the rotation" }).isVisible());
+  await site.keyboard.press("ArrowRight");
+  assert.ok(await siteStage.getByRole("img", { name: "Straight to the default branch" }).isVisible());
+
+  const highlights = Number(await site.locator("#counter").getAttribute("data-total"));
+  const siteShare = site.getByRole("button", { name: "Share card", exact: true });
+  const more = site.getByRole("button", { name: "Show me more" });
+  assert.ok(!(await more.isVisible()));
+  await siteShare.click();
+  await more.click();
+  const extended = Number(await site.locator("#counter").getAttribute("data-total"));
+  assert.ok(extended > highlights);
+  assert.equal(await site.locator("#progress span").count(), extended);
+  assert.equal(await site.locator("#counter").textContent(), `${highlights} / ${extended}`);
+  assert.ok(!(await more.isVisible()));
+  await siteShare.click();
+  assert.equal(await site.locator("#counter").textContent(), `${extended} / ${extended}`);
+  const siteDownload = site.waitForEvent("download");
+  await site.getByRole("button", { name: "Download PNG" }).click();
+  assert.equal(await (await siteDownload).failure(), null);
+  await site.getByRole("button", { name: "Replay highlights" }).click();
+  assert.equal(await site.locator("#counter").textContent(), `1 / ${highlights}`);
+  assert.equal(await site.locator("#progress span").count(), highlights);
+  await site.setViewportSize({ width: 390, height: 844 });
+  assert.equal(await site.evaluate(() => document.documentElement.scrollWidth), 390);
+  assert.deepEqual(requests, []);
+  await site.close();
+
+  const publicSite = "https://year-end-diff.test/project/";
+  const publicCalls = [];
+  async function openPublicSite(url) {
+    const page = await freshPage();
+    await page.addInitScript(() => {
+      Object.defineProperty(navigator, "clipboard", {
+        value: {writeText: async value => { window.copiedRecap = value; }}
+      });
+    });
+    await page.route(`${publicSite}**`, route => route.fulfill({path: path.join(folder, "site.html"), contentType: "text/html"}));
+    await page.route("https://api.github.com/**", async route => {
+      const request = route.request();
+      assert.equal(request.headers().authorization, undefined);
+      const url = new URL(request.url());
+      publicCalls.push(url);
+      if (url.pathname === "/users/missing-user") return route.fulfill({status: 404, json: {}});
+      if (url.pathname === "/users/limited") return route.fulfill({status: 429, json: {}});
+      if (url.pathname === "/users/NimbleEngineer21" || url.pathname === "/users/nimbleengineer21") {
+        return route.fulfill({json: {login: "NimbleEngineer21", type: "User"}});
+      }
+      if (url.pathname === "/users/octocat") return route.fulfill({json: {login: "octocat", type: "User"}});
+      if (url.pathname === "/search/issues") {
+        const query = url.searchParams.get("q");
+        if (query.includes("is:merged ")) {
+          assert.match(query, /^is:pr is:merged author:(NimbleEngineer21|octocat) merged:2026-01-01\.\.2026-12-31$/);
+          const count = query.includes("author:octocat ") ? 17 : 1;
+          return route.fulfill({json: {total_count: count, incomplete_results: false, items: [{}]}});
+        }
+        if (query.includes("author:octocat ")) return route.fulfill({status: 429, json: {}});
+        assert.equal(query, "is:pr author:NimbleEngineer21 created:2026-01-01..2026-12-31");
+        return route.fulfill({json: {total_count: 2, incomplete_results: false, items: [
+          {repository_url: "https://api.github.com/repos/NimbleEngineer21/year-in-diff"},
+          {repository_url: "https://api.github.com/repos/octocat/Hello-World"}
+        ]}});
+      }
+      throw new Error(`Unexpected request ${url}`);
+    });
+    await page.goto(url);
+    return page;
+  }
+
+  const creator = await openPublicSite(publicSite);
+  const creatorName = creator.getByRole("textbox", {name: "GitHub username"});
+  const submit = creator.getByRole("button", {name: "Make my card"});
+  assert.equal(publicCalls.length, 0, "The landing page should wait for a username");
+  await creatorName.fill("someone/else");
+  await submit.click();
+  assert.equal(await creatorName.getAttribute("aria-invalid"), "true");
+  assert.equal(publicCalls.length, 0);
+  await creatorName.fill("missing-user");
+  await submit.click();
+  await creator.getByText("GitHub couldn’t find that profile.", {exact: false}).waitFor();
+  await creatorName.fill("limited");
+  await submit.click();
+  await creator.getByText("GitHub is limiting public requests.", {exact: false}).waitFor();
+  await creatorName.fill("@NimbleEngineer21");
+  await submit.click();
+  const hero = creator.locator("#stage").getByRole("img", {name: "Beyond your own repos"});
+  await hero.waitFor();
+  assert.ok(await hero.getByText("@NimbleEngineer21", {exact: true}).isVisible());
+  assert.ok(await hero.getByText("Public PRs merged", {exact: true}).isVisible());
+  await creator.getByRole("button", {name: "Share link"}).click();
+  const sharedLink = `${publicSite}?u=nimbleengineer21&y=2026`;
+  await creator.waitForFunction(link => window.copiedRecap === link, sharedLink);
+  assert.equal(creator.url(), sharedLink);
+  const publicPng = creator.waitForEvent("download");
+  await creator.getByRole("button", {name: "Download PNG"}).click();
+  assert.equal((await publicPng).suggestedFilename(), "year-end-diff-nimbleengineer21-2026.png");
+  await creator.close();
+
+  const recipient = await openPublicSite(sharedLink);
+  await recipient.locator("#stage").getByRole("img", {name: "Beyond your own repos"}).waitFor();
+  await recipient.setViewportSize({width: 390, height: 844});
+  assert.equal(await recipient.evaluate(() => document.documentElement.scrollWidth), 390);
+  await recipient.getByRole("button", {name: "Make yours"}).click();
+  const recipientName = recipient.getByRole("textbox", {name: "GitHub username"});
+  assert.equal(await recipientName.inputValue(), "");
+  assert.equal(await recipientName.evaluate(node => node === document.activeElement), true);
+  assert.equal(recipient.url(), publicSite);
+  await recipientName.fill("octocat");
+  await recipient.getByRole("button", {name: "Make my card"}).click();
+  await recipient.getByText("GitHub returned partial public results.", {exact: false}).waitFor();
+  assert.equal(await recipient.locator("#stage").getByText("Public PRs opened", {exact: true}).count(), 0);
+  assert.ok(await recipient.locator("#stage").getByText("Public PRs merged", {exact: true}).isVisible());
+  await recipient.close();
+
   const staticPage = await browser.newPage({ javaScriptEnabled: false });
   await staticPage.goto(pathToFileURL(path.join(folder, "demo.html")).href);
   assert.equal(await staticPage.getByRole("heading", { name: "2026 in Diff", exact: true }).first().isVisible(), true);
   await staticPage.close();
   assert.deepEqual(faults, []);
-  console.log("Demo, zero series, long labels, XSS, PNGs, quiz autoplay, and sharing passed.");
+  console.log("Demo, zero series, long labels, XSS, PNGs, quiz autoplay, web replay, and public card sharing passed.");
 } finally {
   await browser.close();
 }

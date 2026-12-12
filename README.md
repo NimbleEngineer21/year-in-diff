@@ -1,4 +1,4 @@
-# Year in Diff
+# Year-End Diff
 
 **Your engineering year, one card at a time.**
 
@@ -15,7 +15,29 @@ Play it in your browser, revisit it in your terminal, or share a portrait PNG.
 
 <p align="center"><em>Made with the built-in synthetic dataset.</em></p>
 
-## Try the demo
+## Make a public card
+
+[Open Year-End Diff on GitHub Pages](https://nimbleengineer21.github.io/year-in-diff/).
+Enter a GitHub username and choose **Make my card**, then choose **Share link**
+or **Download PNG**. Card links load fresh public results for the username and
+year. Recipients can choose **Make yours** to start their own card.
+
+Build the standalone site from a checkout to run it locally.
+
+```sh
+go -C skills/year-in-diff run . web-demo --output ../../dist/index.html
+```
+
+The browser reads public pull request activity directly from GitHub. The public
+page is ad-free and works without GitHub sign-in, an API key, or a model.
+Public searches use GitHub's anonymous API limits. If GitHub returns partial
+results, the card labels them and omits unavailable metrics.
+
+You can also open the generated file offline and choose **Start demo** to play
+the synthetic deck. At the end, choose **Show me more** to open cards skipped
+in the highlights, or **Replay highlights** to start over.
+
+### Try the command-line demo
 
 1. Download the ZIP for your platform from the [latest release](https://github.com/NimbleEngineer21/year-in-diff/releases/latest). Choose `arm64` for Apple Silicon or ARM64 systems, and `amd64` for Intel or AMD x64 systems.
 2. Extract the ZIP and open a terminal in the folder containing the extracted `year-in-diff` directory.
@@ -166,7 +188,8 @@ year-in-diff live --year 2026
 ```
 
 The deck adapts to the data it finds. Browse the [card catalog](skills/year-in-diff/references/cards.md)
-for examples ranging from a review duet to work on other owners' repositories.
+for examples including how your PRs get reviewed, direct pushes to the default
+branch, and a return to a repo after a long gap.
 GitHub can also show repository creations, dated archives, and previously
 active personal repositories that went quiet. A local HTML deck
 and ASCII file work without an agent. With an agent, the same computed summary

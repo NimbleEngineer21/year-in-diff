@@ -4,7 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="dark">
-<title>Year in Diff</title>
+<meta name="description" content="Year-End Diff turns pull requests, reviews, and repo comebacks into a shareable engineering recap.">
+<title>Year-End Diff</title>
 <style>
   :root {
     color-scheme: dark;
@@ -82,12 +83,63 @@
   .paging button { width: 42px; padding: 0; font-size: 1.15rem; }
   .counter { min-width: 3.4rem; text-align: center; font: 550 .79rem ui-monospace, monospace; color: var(--muted); }
   .exports { justify-content: flex-end; margin-top: 8px; }
+  #encore { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 9px; margin-top: 13px; }
+  #more { background: var(--card-accent); color: #201735; margin-inline-start: auto; }
+  #more:hover:not(:disabled) { background: var(--ink); }
   #sharing { display: grid; justify-items: end; gap: 7px; margin-top: 13px; text-align: end; }
   .control-footer { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 12px; margin-top: 8px; }
   #sharing p, .control-footer p { margin: 0; font-size: .8rem; color: var(--muted); }
   #sharing a { color: var(--ink); font-size: .85rem; padding: 4px; text-underline-offset: .18em; }
   .control-footer #status { min-height: 1.3rem; margin-inline-start: auto; text-align: end; }
+  .web-intro { display: none; }
+  .web-demo { width: min(calc(100% - 48px), 1110px); }
+  .web-demo > header { border-bottom: 1px solid #e8ddff29; padding-bottom: 16px; margin-bottom: 28px; }
+  .web-demo .deck-player { max-inline-size: min(100%, 445px); margin-inline: auto; }
+  .web-demo .web-intro { display: block; margin: 0 auto 30px; max-inline-size: 445px; }
+  .web-intro h1 { font-family: Georgia, serif; font-weight: 400; font-size: clamp(3.4rem, 8vw, 7.4rem);
+    letter-spacing: -.065em; line-height: .92; margin: 0; text-wrap: balance; }
+  .web-intro p { max-inline-size: 33ch; color: #d4cbe2; font-size: 1.06rem; line-height: 1.58; margin: 20px 0 0; }
+  .intro-actions { margin-top: 24px; gap: 16px; }
+  .intro-actions button { min-height: 46px; padding-inline: 1.24rem; }
+  .intro-actions a { color: var(--ink); font-size: .86rem; text-underline-offset: .25em; }
+  #public-form { max-inline-size: 460px; margin-top: 24px; }
+  .public-field { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }
+  .public-field > label { grid-column: 1 / -1; color: var(--muted); font-size: .86rem; }
+  .public-input { width: 100%; min-width: 0; min-height: 48px; padding: .65rem 1rem; border: 1px solid #e8ddff60;
+    border-radius: 9px; color: var(--ink); background: #100e1a; font: inherit; }
+  .public-input::placeholder { color: #c7bed4; }
+  .public-input:focus-visible { outline: 2px solid var(--card-accent); outline-offset: 2px; }
+  .public-field button { min-height: 48px; }
+  #public-status { margin: 8px 0 0; font-size: .87rem; max-inline-size: none; }
+  #public-status:empty { display: none; }
+  #public-actions { margin-block: 13px 9px; }
+  #public-details { margin: 8px 0 0; color: var(--muted); font-size: .82rem; line-height: 1.45; }
+  #public-link { margin-block: 9px; }
+  #public-result-heading { overflow-wrap: anywhere; }
+  .showing-public :is(#progress, .controls, .keyboard-hint) { display: none; }
+  @media (prefers-reduced-motion: no-preference) {
+    .showing-public #stage > svg { animation: card-reveal .32s ease-out both; }
+    @keyframes card-reveal {
+      from { opacity: .2; transform: translateY(8px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+  }
+  .loading-shared .deck-player { visibility: hidden; }
+  .deck-player:focus-visible { outline: 2px solid var(--card-accent); outline-offset: 6px; }
   [hidden] { display: none !important; }
+  @media (min-width: 760px) {
+    .web-demo { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 440px);
+      column-gap: clamp(32px, 8vw, 106px); padding-top: 30px; align-items: start; }
+    .web-demo > header { grid-column: 1 / -1; margin-bottom: 34px; }
+    .web-demo .web-intro { max-inline-size: none; margin: clamp(54px, 14vh, 136px) 0 0; }
+    .web-demo .deck-player { width: 100%; margin: 0; }
+    .web-intro h1 { text-wrap: unset; }
+  }
+  @media (max-width: 759px) {
+    .web-demo { width: calc(100% - 32px); }
+    .deck-player { scroll-margin-top: 14px; }
+    .web-demo.showing-public .web-intro { display: none; }
+  }
   @media (pointer: coarse) {
     .keyboard-hint { display: none; }
   }
@@ -99,14 +151,46 @@
 </style>
 </head>
 <body>
-<main class="shell">
-  <header><span class="brand"><span class="brand-mark" aria-hidden="true">+ / −</span>Year in Diff</span><span id="source"></span></header>
+<main class="@@SHELL@@">
+  <header><span class="brand"><span class="brand-mark" aria-hidden="true">+ / −</span>Year-End Diff</span><span id="source"></span></header>
+  <aside class="web-intro">
+    <div id="public-entry">
+      <h1>A year of<br>changes.</h1>
+      <p>See what you shipped this year. Make a card from public GitHub activity in one step.</p>
+      <form id="public-form" hidden>
+        <div class="public-field">
+          <label for="github-username">GitHub username</label>
+          <input id="github-username" class="public-input" name="username" type="text" placeholder="octocat" maxlength="40"
+                 required autocapitalize="none" autocomplete="off" spellcheck="false" aria-describedby="public-status">
+          <button class="primary" id="create-card" type="submit">Make my card</button>
+        </div>
+        <p id="public-status" role="status"></p>
+      </form>
+      <div class="row intro-actions">
+        <button id="start-demo" hidden>Start demo</button>
+        <a href="https://github.com/NimbleEngineer21/year-in-diff">View on GitHub</a>
+      </div>
+    </div>
+    <div id="public-result-intro" hidden>
+      <h1 id="public-result-heading">A year in<br>diff.</h1>
+      <p>A snapshot of the pull requests you opened, what merged, and where your work reached.</p>
+    </div>
+  </aside>
+  <section class="deck-player" aria-label="Recap deck" id="deck-player" tabindex="-1">
   <div id="progress" aria-hidden="true" hidden></div>
   <div class="story">
     <div id="stage">@@FALLBACK@@</div>
     <fieldset id="quiz" aria-label="Quiz answers" hidden><legend class="sr-only">Choose an answer</legend></fieldset>
   </div>
   <div id="deck-controls" hidden>
+    <div id="public-actions" hidden>
+      <div class="row">
+        <button class="primary" id="share-public">Share link</button>
+        <button id="make-yours">Make yours</button>
+      </div>
+      <input id="public-link" class="public-input" readonly aria-label="Public card link" hidden>
+      <p id="public-details"></p>
+    </div>
     <nav class="controls" aria-label="Deck controls">
       <div class="row paging">
         <button id="prev" aria-label="Previous card" aria-keyshortcuts="ArrowLeft">←</button>
@@ -118,6 +202,10 @@
         <button id="share" hidden>Share card</button>
       </div>
     </nav>
+    <div id="encore" hidden>
+      <button id="replay">Replay highlights</button>
+      <button id="more" hidden>Show me more</button>
+    </div>
     <div class="row exports">
       <button id="copy">Copy PNG</button>
       <button id="download" class="primary">Download PNG</button>
@@ -136,12 +224,15 @@
       <p id="status" role="status"></p>
     </div>
   </div>
+  </section>
 </main>
 <script id="deck-data" type="application/json">@@DATA@@</script>
 <script>
 "use strict";
 const deck = JSON.parse(document.querySelector("#deck-data").textContent);
-for (const card of deck.cards) {
+const highlights = deck.cards;
+const extraCards = deck.more ?? [];
+for (const card of [...highlights, ...extraCards]) {
   card.unit ??= "";
   card.items ??= [];
   card.bins ??= [];
@@ -165,7 +256,10 @@ const stage = $("stage");
 const quiz = $("quiz");
 const progress = $("progress");
 const answers = new Map();
-const sharesAt = deck.cards.findIndex(card => card.layout === "share");
+const highlightShare = highlights.findIndex(card => card.layout === "share");
+let publicRecap = null;
+let cards = highlights;
+let sharesAt = highlightShare;
 let index = 0;
 let autoplay = false;
 let timer = null;
@@ -344,25 +438,44 @@ function background(root, card, base, color, accent) {
   svg(root, "rect", {width: W, height: H, fill: "url(#field)"});
   svg(root, "rect", {width: W, height: H, fill: "url(#glow)"});
   motif(root, card.motif, accent);
-  label(root, "+ / −", 92, 122, 180, 42, {mono: true, fill: accent, weight: 800});
-  label(root, deck.mode === "demo" ? "Year in Diff · Demo data" : "Year in Diff",
+  label(root, publicRecap ? `@${publicRecap.login}` : "+ / −", 92, 122, publicRecap ? 896 : 180, 42,
+        {mono: true, fill: accent, weight: 800});
+  label(root, publicRecap ? "Year-End Diff · Public GitHub" : deck.mode === "demo" ? "Year-End Diff · Demo data" : "Year-End Diff",
         92, 1256, 540, 27, {fill: INK, weight: 650});
   if (card.private || card.layout === "share") {
-    label(root, card.private ? "Private card" : String(deck.year), 738, 1256, 250, 27,
+    label(root, card.private ? "Private card" : String(publicRecap?.year ?? deck.year), 738, 1256, 250, 27,
           {right: true, fill: accent});
   }
 }
 
 function renderCard() {
-  const card = deck.cards[index];
+  const card = cards[index];
   const [base, color, accent] = themes[card.theme];
   const family = motifs[card.motif % motifs.length];
   const variant = Math.floor(card.motif / motifs.length);
+  const description = publicRecap
+    ? [card.title, `@${publicRecap.login}, ${publicRecap.year}`, ...card.items.map(([name, value]) => `${name} ${value}`)].join(". ")
+    : card.title;
   stage.replaceChildren();
   const root = svg(stage, "svg", { xmlns: NS, viewBox: `0 0 ${W} ${H}`, width: W, height: H, overflow: "hidden",
-    role: "img", "aria-label": card.title, "data-motif": `${family}-${variant}`, "data-theme": card.theme });
+    role: "img", "aria-label": description, "data-motif": `${family}-${variant}`, "data-theme": card.theme });
   background(root, card, base, color, accent);
   const X = 92, WIDTH = 896;
+  if (publicRecap) {
+    heading(root, card.title, X, 277, WIDTH, 88, 2, {weight: 780});
+    const [[heroLabel, heroNumber], ...supporting] = card.items;
+    const display = value => typeof value === "number" ? decimal.format(value) : value;
+    label(root, display(heroNumber), X, 680, WIDTH, 256, {fill: accent, weight: 800});
+    label(root, heroLabel, X + 6, 765, WIDTH - 6, 49, {weight: 650});
+    supporting.forEach(([name, value], i) => {
+      const y = 921 + i * 94;
+      svg(root, "path", {d: `M${X} ${y - 55} H${X + WIDTH}`, stroke: accent, opacity: ".33"});
+      label(root, name, X, y, 650, 36, {weight: 550});
+      label(root, display(value), 754, y, 234, 47, {right: true, fill: accent, weight: 750});
+    });
+    label(root, card.unit, X, 1130, WIDTH, 30, {weight: 550});
+    return;
+  }
   if (card.layout === "cover") {
     label(root, String(deck.year), X, 518, WIDTH, 252, {weight: 800, fill: accent});
     heading(root, card.id === "cover" ? "in Diff" : card.title, X, 720, WIDTH, 188, 1, {weight: 800});
@@ -451,8 +564,23 @@ function renderCard() {
 
 function schedule() {
   clearTimeout(timer);
-  const waiting = deck.cards[index].layout === "quiz" && !answers.has(index);
-  if (autoplay && !waiting) timer = setTimeout(() => show((index + 1) % deck.cards.length), 8000);
+  const waiting = cards[index].layout === "quiz" && !answers.has(index);
+  if (autoplay && !waiting && index + 1 < cards.length) timer = setTimeout(() => show(index + 1), 8000);
+}
+
+function setAutoplay(active) {
+  autoplay = active;
+  $("autoplay").setAttribute("aria-pressed", String(active));
+  $("autoplay").textContent = active ? "Pause autoplay" : "Autoplay";
+}
+
+function setStory(nextCards, first) {
+  setAutoplay(false);
+  cards = nextCards;
+  sharesAt = cards.findIndex(card => card.layout === "share");
+  $("share").hidden = sharesAt < 0;
+  progress.replaceChildren(...cards.map(() => document.createElement("span")));
+  show(first);
 }
 
 function markQuiz(card) {
@@ -467,23 +595,27 @@ function markQuiz(card) {
 }
 
 function show(to) {
-  index = Math.max(0, Math.min(to, deck.cards.length - 1));
-  const card = deck.cards[index];
+  index = Math.max(0, Math.min(to, cards.length - 1));
+  const card = cards[index];
+  const atEnd = index === cards.length - 1;
   const [, color, accent] = themes[card.theme];
   document.documentElement.style.setProperty("--card-color", color);
   document.documentElement.style.setProperty("--card-accent", accent);
-  stage.toggleAttribute("data-navigable", card.layout !== "quiz" && deck.cards.length > 1);
+  stage.toggleAttribute("data-navigable", card.layout !== "quiz" && cards.length > 1);
   renderCard();
-  $("counter").value = `${index + 1} / ${deck.cards.length}`;
-  $("counter").dataset.total = deck.cards.length;
+  $("counter").value = `${index + 1} / ${cards.length}`;
+  $("counter").dataset.total = cards.length;
   $("prev").disabled = index === 0;
-  $("next").disabled = index === deck.cards.length - 1;
+  $("next").disabled = atEnd;
+  $("encore").hidden = !atEnd || cards.length < 2;
+  $("more").hidden = cards !== highlights || extraCards.length === 0;
+  if (atEnd && autoplay) setAutoplay(false);
   [...progress.children].forEach((step, i) => {
     step.classList.toggle("seen", i < index);
     step.classList.toggle("current", i === index);
   });
   $("share").disabled = index === sharesAt;
-  $("sharing").hidden = card.layout !== "share";
+  $("sharing").hidden = Boolean(publicRecap) || card.layout !== "share";
   if (!$("sharing").hidden) prepareShareImage();
   quiz.hidden = card.layout !== "quiz";
   [...quiz.querySelectorAll("button")].forEach(button => button.remove());
@@ -518,7 +650,8 @@ function show(to) {
   schedule();
 }
 
-function filename(card = deck.cards[index]) {
+function filename(card = cards[index]) {
+  if (publicRecap) return `year-end-diff-${publicRecap.login.toLowerCase()}-${publicRecap.year}.png`;
   return `year-in-diff-${deck.year}-${card.id}.png`;
 }
 
@@ -602,26 +735,42 @@ stage.addEventListener("click", event => {
   const {left, width} = stage.getBoundingClientRect();
   show(index + (event.clientX - left < width * .25 ? -1 : 1));
 });
-$("share").hidden = sharesAt < 0;
 $("share").addEventListener("click", () => show(sharesAt));
 $("autoplay").addEventListener("click", () => {
-  autoplay = !autoplay;
-  $("autoplay").setAttribute("aria-pressed", String(autoplay));
-  $("autoplay").textContent = autoplay ? "Pause autoplay" : "Autoplay";
+  if (!autoplay && index === cards.length - 1 && cards.length > 1) show(0);
+  setAutoplay(!autoplay && cards.length > 1);
   schedule();
+});
+$("more").addEventListener("click", () => {
+  const first = highlightShare < 0 ? highlights.length : highlightShare;
+  setStory([...highlights.slice(0, first), ...extraCards, ...highlights.slice(first)], first);
+  $("deck-player").focus();
+});
+$("replay").addEventListener("click", () => {
+  answers.clear();
+  setStory(highlights, 0);
+  $("deck-player").focus();
+});
+$("start-demo").hidden = false;
+$("start-demo").addEventListener("click", () => {
+  if (index >= cards.length - 1) show(0);
+  if (index === 0) show(1);
+  $("deck-player").focus({preventScroll: true});
+  if (matchMedia("(max-width: 759px)").matches) $("deck-player").scrollIntoView({block: "start"});
 });
 document.addEventListener("keydown", event => {
   if (event.altKey || event.metaKey || event.ctrlKey || event.repeat) return;
+  if (event.target instanceof HTMLInputElement || publicRecap) return;
   if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
     event.preventDefault();
     show(index + (event.key === "ArrowLeft" ? -1 : 1));
   }
 });
-for (const _ of deck.cards) progress.append(document.createElement("span"));
 progress.hidden = false;
 $("deck-controls").hidden = false;
-$("source").textContent = deck.mode === "demo" ? "Demo edition" : String(deck.year);
-show(0);
+$("source").textContent = deck.mode === "demo" ? "Sample data" : String(deck.year);
+setStory(highlights, 0);
 </script>
+@@PUBLIC_RECAP@@
 </body>
 </html>

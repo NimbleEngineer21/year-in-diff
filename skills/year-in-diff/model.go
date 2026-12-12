@@ -13,8 +13,10 @@ import (
 
 type row struct {
 	Kind, Source, ID, Actor, Group, Label, Target string
+	PullRequestID                                 string
 	At, Done, Revision                            time.Time
 	Repo                                          repositoryFacts
+	ReviewsKnown                                  bool
 }
 
 type result struct {
@@ -237,7 +239,8 @@ func analyze(rows []row, year int, identities map[string]string, opt analysisOpt
 	prior, _ := yearBounds(year-1, opt.Zone)
 	current := make(map[string][]row)
 	var earlier, merged, completed, archived []row
-	for _, r := range dedupe(rows) {
+	rows = dedupe(rows)
+	for _, r := range rows {
 		viewer := identities[r.Source]
 		if !isSelf(r, viewer) {
 			continue
@@ -283,6 +286,7 @@ func analyze(rows []row, year int, identities map[string]string, opt analysisOpt
 		stats["percentile"] = *opt.Percentile
 	}
 	addRepositorySignals(&list, stats, code, earlier, merged, current["repo_created"], archived, identities["github"], start, end, opt.ArchiveInventoryReady)
+	addWorkflowCards(&list, prs, rows, current["direct_push"], end)
 	if len(work)+len(completed)+len(merged)+len(receive) == 0 {
 		hasLifecycle := len(list) > 1
 		addRepositoryCards(&list, code, earlier, repos, year, opt)
@@ -344,6 +348,7 @@ func analyze(rows []row, year int, identities map[string]string, opt analysisOpt
 
 func addRepositoryCards(list *cardList, code, earlier []row, repos map[string]int, year int, opt analysisOptions) {
 	label := groups(repos, "Repository", opt.Labels)
+	addComebackCard(list, code, earlier, label, opt.Zone)
 	list.bars("top_repos", "Most visited repositories", rankedPairs(repos, label, 5), "")
 	list.metric("repo_range", "Across the codebase", len(repos), "Repositories you worked in")
 	quarterCounts := [4]map[string]int{{}, {}, {}, {}}

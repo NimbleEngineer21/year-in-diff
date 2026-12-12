@@ -189,10 +189,27 @@ func rateDeadline(host string, headers http.Header, attempt int, now time.Time) 
 }
 
 func (a *api) call(endpoint string, params url.Values, body any, tries int) (object, error) {
-	return a.request(endpoint, params, body, tries, false)
+	return a.requestObject(endpoint, params, body, tries, false)
 }
 
-func (a *api) request(endpoint string, params url.Values, body any, tries int, graphql bool) (object, error) {
+type providerResponse struct {
+	json any
+	link string
+	host string
+}
+
+func (a *api) requestObject(endpoint string, params url.Values, body any, tries int, graphql bool) (object, error) {
+	resp, err := a.request(endpoint, params, body, tries, graphql)
+	if err != nil {
+		return nil, err
+	}
+	if value := asObject(resp.json); value != nil {
+		return value, nil
+	}
+	return nil, fmt.Errorf("%s returned unreadable JSON", resp.host)
+}
+
+func (a *api) request(endpoint string, params url.Values, body any, tries int, graphql bool) (*providerResponse, error) {
 	u, err := url.Parse(endpoint)
 	if err != nil || u.Scheme != "https" || u.Hostname() == "" || u.User != nil {
 		return nil, errors.New("provider endpoint must use HTTPS")
@@ -245,11 +262,11 @@ func (a *api) request(endpoint string, params url.Values, body any, tries int, g
 			if len(buffer) > maxResponseSize {
 				return nil, fmt.Errorf("%s response exceeded the 32 MiB limit", host)
 			}
-			var value object
+			var value any
 			decoder := json.NewDecoder(bytes.NewReader(buffer))
 			decoder.UseNumber()
 			decodeErr := decoder.Decode(&value)
-			if isThrottled(resp.StatusCode, resp.Header, value, graphql) {
+			if isThrottled(resp.StatusCode, resp.Header, asObject(value), graphql) {
 				after := a.rememberRate(rateDeadline(host, resp.Header, rateRetries, time.Now()))
 				if a.oneShot || rateRetries >= maxRateRetries {
 					return nil, &rateLimitError{host, after}
@@ -261,7 +278,7 @@ func (a *api) request(endpoint string, params url.Values, body any, tries int, g
 				if decodeErr != nil || value == nil {
 					return nil, fmt.Errorf("%s returned unreadable JSON", host)
 				}
-				return value, nil
+				return &providerResponse{json: value, link: resp.Header.Get("Link"), host: host}, nil
 			}
 			failure = &apiError{host, resp.StatusCode}
 			if resp.StatusCode < 500 {
@@ -290,7 +307,7 @@ func (a *api) graphql(endpoint, query string, vars object, tries int) (object, e
 	if vars == nil {
 		vars = object{}
 	}
-	resp, err := a.request(endpoint, nil, object{"query": query, "variables": vars}, tries, true)
+	resp, err := a.requestObject(endpoint, nil, object{"query": query, "variables": vars}, tries, true)
 	if err != nil {
 		return nil, err
 	}
