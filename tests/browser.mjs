@@ -16,14 +16,17 @@ try {
     return page;
   };
   for (const name of ["demo", "catalog", "edge", "long", "xss"]) {
-    // Isolate download permissions and browser quotas between fixture decks.
-    const page = await freshPage();
     const unexpectedRequests = [];
-    const track = request => {
-      if (/^https?:/.test(request.url())) unexpectedRequests.push(request.url());
+    const openFixture = async (startAt = 0) => {
+      const page = await freshPage();
+      page.on("request", request => {
+        if (/^https?:/.test(request.url())) unexpectedRequests.push(request.url());
+      });
+      await page.goto(pathToFileURL(path.join(folder, name + ".html")).href);
+      for (let i = 0; i < startAt; i += 1) await page.keyboard.press("ArrowRight");
+      return page;
     };
-    page.on("request", track);
-    await page.goto(pathToFileURL(path.join(folder, name + ".html")).href);
+    let page = await openFixture();
     assert.equal(await page.locator('#stage svg').count(), 1);
     const total = Number(await page.locator("#counter").getAttribute("data-total"));
     assert.ok(total > 0);
@@ -31,6 +34,12 @@ try {
     const motifs = new Set();
     let lastTheme = null;
     for (let index = 0; index < total; index += 1) {
+      // Keep long fixtures from reaching the browser's repeated-download limit.
+      if (index > 0 && index % 8 === 0) {
+        assert.equal(await page.evaluate(() => window.fixtureExecuted), undefined);
+        await page.close();
+        page = await openFixture(index);
+      }
       const details = await page.locator("#stage svg").evaluate(svg => ({
         motif: svg.dataset.motif,
         theme: svg.dataset.theme,
@@ -72,20 +81,44 @@ try {
   }
   const page = await freshPage();
   await page.goto(pathToFileURL(path.join(folder, "demo.html")).href);
-  let quiz = page.getByRole("group", { name: "Quiz answers" });
+  const stage = page.locator("#stage");
+  const cover = await stage.boundingBox();
+  assert.ok(await page.getByText("Use ← and → to move.", { exact: true }).isVisible());
+  assert.equal(await page.getByRole("button", { name: "Previous card" }).getAttribute("aria-keyshortcuts"), "ArrowLeft");
+  assert.equal(await page.getByRole("button", { name: "Next card" }).getAttribute("aria-keyshortcuts"), "ArrowRight");
+  await stage.click({ position: { x: cover.width * .30, y: cover.height * .5 } });
+  assert.match(await page.locator("#counter").textContent(), /^2 \/ /);
+  assert.equal(await page.locator("#progress .seen").count(), 1);
+  await stage.click({ position: { x: cover.width * .2, y: cover.height * .5 } });
+  assert.match(await page.locator("#counter").textContent(), /^1 \/ /);
+
+  const quiz = page.getByRole("group", { name: "Quiz answers" });
   while (!(await quiz.isVisible()) && !(await page.getByRole("button", { name: "Next card" }).isDisabled())) {
     await page.getByRole("button", { name: "Next card" }).click();
   }
   assert.ok(await quiz.isVisible());
+  await page.setViewportSize({ width: 390, height: 844 });
+  const cardBox = await stage.boundingBox();
+  const quizBox = await quiz.boundingBox();
+  assert.ok(quizBox.x >= cardBox.x && quizBox.y >= cardBox.y);
+  assert.ok(quizBox.x + quizBox.width <= cardBox.x + cardBox.width &&
+    quizBox.y + quizBox.height <= cardBox.y + cardBox.height, "Quiz choices should fit inside the mobile card");
   await page.clock.install();
   await page.getByRole("button", { name: "Autoplay" }).click();
   await page.clock.fastForward(18000);
   assert.ok(await quiz.isVisible(), "Autoplay should wait on an unanswered quiz");
-  await quiz.getByRole("button").first().click();
-  assert.ok(await page.locator("#status").textContent());
+  const quizCard = await page.locator("#deck-data").evaluate(node =>
+    JSON.parse(node.textContent).cards.find(card => card.layout === "quiz"));
+  await quiz.getByRole("button").nth((quizCard.answer + 1) % quizCard.options.length).focus();
+  await page.keyboard.press("Enter");
+  assert.equal(await page.locator("#status").textContent(), `The answer is ${quizCard.options[quizCard.answer]}.`);
+  assert.equal(await quiz.locator("button:focus").count(), 1, "Answering should keep focus on the choice");
+  assert.equal(await quiz.getByRole("button", { name: /correct answer/ }).count(), 1);
+  const art = stage.locator("[data-quiz-art]");
+  assert.equal(await art.locator('path[data-mark="correct"]').count(), 1);
+  assert.equal(await art.locator('path[data-mark="incorrect"]').count(), 1);
   await page.clock.runFor(8500);
   assert.ok(!(await quiz.isVisible()), "Autoplay should continue after a quiz answer");
-  await page.setViewportSize({ width: 390, height: 844 });
   assert.ok(await page.getByRole("button", { name: "Download PNG" }).isVisible());
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390);
 
@@ -122,6 +155,13 @@ try {
   assert.ok(shared.size >= 5000);
   await page.getByRole("button", { name: "Previous card" }).click();
   assert.ok(!(await sharing.isVisible()));
+
+  const touchPage = await browser.newPage({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+  await touchPage.goto(pathToFileURL(path.join(folder, "demo.html")).href);
+  assert.ok(await touchPage.getByRole("button", { name: "Next card" }).isVisible());
+  assert.ok(!(await touchPage.getByText("Use ← and → to move.", { exact: true }).isVisible()));
+  await touchPage.close();
+
   const staticPage = await browser.newPage({ javaScriptEnabled: false });
   await staticPage.goto(pathToFileURL(path.join(folder, "demo.html")).href);
   assert.equal(await staticPage.getByRole("heading", { name: "2026 in Diff", exact: true }).first().isVisible(), true);

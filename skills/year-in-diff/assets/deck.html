@@ -3,98 +3,140 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="color-scheme" content="light">
+<meta name="color-scheme" content="dark">
 <title>Year in Diff</title>
 <style>
-  :root { color-scheme: light; font-family: system-ui, sans-serif; color: #22223b; background: #e8e9f5; }
+  :root {
+    color-scheme: dark;
+    --paper: #15121f;
+    --ink: #fbf6ff;
+    --muted: #c7bed4;
+    --card-color: #454cba;
+    --card-accent: #ffe0ad;
+    font-family: "Avenir Next", "Segoe UI", system-ui, sans-serif;
+    color: var(--ink);
+    background: var(--paper);
+  }
   * { box-sizing: border-box; }
-  body { margin: 0; min-height: 100vh; }
-  .shell { width: min(100% - 40px, 1000px); margin: auto; }
-  header { display: flex; align-items: center; gap: .8rem; justify-content: space-between; padding: 22px 0;
-    border-bottom: 1px solid #b2b2ca; }
-  .brand { font-size: 1.15rem; font-weight: 800; letter-spacing: -.035em; }
-  .brand::before { content: "+ / −"; display: inline-block; color: #3022a4; margin-right: .7rem;
-    font: 700 .95rem ui-monospace, monospace; }
-  #source { font-size: .8rem; color: #4f4d72; }
-  main { display: grid; grid-template-columns: minmax(0, 540px) minmax(14rem, 1fr);
-    gap: clamp(22px, 6vw, 90px); padding-block: 26px; align-items: start; }
-  .frame { min-width: 0; width: 100%; }
-  #stage { aspect-ratio: 4 / 5; inline-size: 100%; background: #242044; box-shadow: 8px 8px 0 #cacbe1; }
-  #stage:has(.static-deck) { aspect-ratio: auto; min-height: 300px; color: #fff8f1; }
+  body { margin: 0; min-height: 100svh; }
+  body::before { content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none;
+    background: radial-gradient(ellipse at 50% 34%, color-mix(in srgb, var(--card-color) 33%, transparent), transparent 70%); }
+  .shell {
+    width: min(calc(100% - 32px), 508px, max(304px, calc((100svh - 192px) * .8)));
+    margin: auto;
+    padding-block: clamp(18px, 3.6vh, 38px) 24px;
+  }
+  header { display: flex; align-items: baseline; justify-content: space-between; gap: .8rem; margin-bottom: 16px; }
+  .brand { display: flex; align-items: center; gap: .6rem; font-size: 1rem; font-weight: 750; }
+  .brand-mark { color: var(--card-accent); font: 700 .86rem ui-monospace, monospace; white-space: nowrap; }
+  #source { color: var(--muted); font-size: .78rem; }
+  #progress { display: flex; gap: clamp(2px, .55vw, 5px); margin-bottom: 10px; }
+  #progress span { flex: 1; height: 3px; border-radius: 2px; background: #fff3; }
+  #progress .seen { background: #fffc; }
+  #progress .current { background: var(--card-accent); }
+  .story { position: relative; container-type: inline-size; }
+  #stage {
+    aspect-ratio: 4 / 5;
+    background: #292040;
+    border-radius: clamp(17px, 4cqw, 25px);
+    overflow: hidden;
+    box-shadow: 0 20px 55px #0906118c, 0 0 0 1px #fff2;
+  }
+  #stage[data-navigable] { cursor: pointer; }
+  #stage:has(.static-deck) { aspect-ratio: auto; min-height: 300px; }
   .static-deck { padding: 24px; }
   .static-deck h2 { font-size: 1.05rem; }
   .static-deck pre { font: inherit; white-space: pre-wrap; overflow-wrap: anywhere; }
   #stage > svg { display: block; inline-size: 100%; height: auto; }
-  aside { display: grid; gap: 14px; padding-block: 12px; }
+  #stage [data-quiz-art] { visibility: hidden; }
+  #quiz { position: absolute; inset: 34.5% 8.52% auto; display: grid; gap: max(5px, 1.7cqw); border: 0;
+    margin: 0; padding: 0; min-width: 0; }
+  .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden;
+    clip-path: inset(50%); white-space: nowrap; }
+  button { min-height: 42px; appearance: none; border: 1px solid #fff3; background: #ffffff0d;
+    color: var(--ink); padding: .5rem .82rem; border-radius: 999px;
+    font-family: inherit; font-size: .83rem; font-weight: 600; line-height: 1.15;
+    cursor: pointer; }
+  button:hover:not(:disabled):not([aria-disabled="true"]) { background: #fff2; }
+  button:focus-visible, a:focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; }
+  button:disabled { opacity: .42; cursor: default; }
+  button[aria-pressed="true"], button.primary { background: var(--ink); color: var(--paper); }
+  button.primary:hover:not(:disabled), button[aria-pressed="true"]:hover:not(:disabled) { background: var(--card-accent); }
+  button.quiz-choice { display: grid; grid-template-columns: 1em minmax(0, 1fr) 1em;
+    align-items: center; gap: .65em; padding: .2em 4.4%; min-height: max(34px, 8.7cqw);
+    color: #fff; background: #1c163c64; border: 1px solid #fff7;
+    font-size: clamp(.86rem, 4.15cqw, 1.4rem); text-align: start; }
+  button.quiz-choice:hover:not([aria-disabled="true"]) { background: #1c163cbb; border-color: #fffb; }
+  .quiz-letter { font: 650 .74em ui-monospace, monospace; color: var(--card-accent); }
+  .quiz-option { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2;
+    overflow: hidden; overflow-wrap: anywhere; }
+  .quiz-result { text-align: end; }
+  button.quiz-choice[aria-disabled="true"] { cursor: default; }
+  button.quiz-choice[data-result="correct"] { color: #201735; background: var(--card-accent); border-color: var(--card-accent); }
+  .quiz-choice[data-result="correct"] .quiz-letter { color: inherit; }
+  button.quiz-choice[data-result="incorrect"] { border-color: #ffa6aa; }
   .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
-  .counter { font: 650 .95rem ui-monospace, monospace; margin-inline: .33rem; min-width: 4.3rem; text-align: center; }
-  button { appearance: none; border: 1px solid #676585; background: transparent; color: #22223b;
-    padding: .6rem .85rem; min-height: 42px; font: inherit; font-size: .88rem; font-weight: 660;
-    border-radius: 4px; cursor: pointer; }
-  button:hover { background: #d4d4ed; }
-  button.primary { background: #2c235d; color: white; border-color: #2c235d; }
-  button.primary:hover { background: #49379a; }
-  button:focus-visible { outline: 3px solid #4e35f0; outline-offset: 3px; }
-  button:disabled { opacity: .44; cursor: default; }
-  button[aria-pressed="true"] { background: #cfc5fe; }
-  #status { margin: 0; font-size: .85rem; min-height: 1.4rem; color: #464260; }
-  #progress { background: #bdbed9; height: 4px; width: min(100%, 260px); overflow: hidden; }
-  #progress span { display: block; height: 100%; background: #4d35f1; }
-  #quiz { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; border: 0;
-    padding: 0; margin: 0; min-width: 0; }
-  #quiz legend { margin-bottom: 7px; font-size: .84rem; font-weight: 650; }
-  #sharing { display: grid; gap: 9px; padding-top: 12px; border-top: 1px solid #b2b2ca; }
-  #sharing p { margin: 0; font-size: .85rem; color: #464260; }
-  #sharing a { color: #32247c; font-size: .85rem; font-weight: 650; padding-block: 5px;
-    text-underline-offset: .17em; }
-  #sharing a:focus-visible { outline: 3px solid #4e35f0; outline-offset: 3px; }
-  #quiz[hidden], #sharing[hidden], [hidden] { display: none; }
-  .key-help { font-size: .8rem; color: #4f4d72; margin-top: 2px; }
-  @media (max-width: 660px) {
-    .shell { width: calc(100% - 28px); }
-    header { padding: 14px 0; }
-    main { display: flex; flex-direction: column; gap: 14px; padding-block: 14px; }
-    #stage { box-shadow: 4px 4px 0 #cacbe1; }
-    aside { width: 100%; padding: 4px 0 12px; gap: 9px; }
-    .key-help { display: none; }
+  .controls { display: flex; align-items: center; justify-content: space-between; gap: 8px 12px;
+    flex-wrap: wrap; margin-top: 14px; }
+  .paging { flex-wrap: nowrap; }
+  .paging button { width: 42px; padding: 0; font-size: 1.15rem; }
+  .counter { min-width: 3.4rem; text-align: center; font: 550 .79rem ui-monospace, monospace; color: var(--muted); }
+  .exports { justify-content: flex-end; margin-top: 8px; }
+  #sharing { display: grid; justify-items: end; gap: 7px; margin-top: 13px; text-align: end; }
+  .control-footer { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 12px; margin-top: 8px; }
+  #sharing p, .control-footer p { margin: 0; font-size: .8rem; color: var(--muted); }
+  #sharing a { color: var(--ink); font-size: .85rem; padding: 4px; text-underline-offset: .18em; }
+  .control-footer #status { min-height: 1.3rem; margin-inline-start: auto; text-align: end; }
+  [hidden] { display: none !important; }
+  @media (pointer: coarse) {
+    .keyboard-hint { display: none; }
+  }
+  @media (max-width: 365px) {
+    .shell { width: calc(100% - 24px); }
+    .controls { justify-content: center; }
+    .exports { justify-content: center; }
   }
 </style>
 </head>
 <body>
-<div class="shell">
-  <header><span class="brand">Year in Diff</span><span id="source"></span></header>
-  <main>
-    <div class="frame"><div id="stage">@@FALLBACK@@</div></div>
-    <aside aria-label="Deck controls">
-      <div class="row">
-        <button id="prev" aria-label="Previous card">←</button>
+<main class="shell">
+  <header><span class="brand"><span class="brand-mark" aria-hidden="true">+ / −</span>Year in Diff</span><span id="source"></span></header>
+  <div id="progress" aria-hidden="true" hidden></div>
+  <div class="story">
+    <div id="stage">@@FALLBACK@@</div>
+    <fieldset id="quiz" aria-label="Quiz answers" hidden><legend class="sr-only">Choose an answer</legend></fieldset>
+  </div>
+  <div id="deck-controls" hidden>
+    <nav class="controls" aria-label="Deck controls">
+      <div class="row paging">
+        <button id="prev" aria-label="Previous card" aria-keyshortcuts="ArrowLeft">←</button>
         <output id="counter" class="counter" aria-live="polite"></output>
-        <button id="next" aria-label="Next card">→</button>
+        <button id="next" aria-label="Next card" aria-keyshortcuts="ArrowRight">→</button>
       </div>
-      <div id="progress" aria-hidden="true"><span></span></div>
-      <fieldset id="quiz" aria-label="Quiz answers" hidden><legend>Choose an answer</legend></fieldset>
       <div class="row">
         <button id="autoplay" aria-pressed="false">Autoplay</button>
         <button id="share" hidden>Share card</button>
       </div>
+    </nav>
+    <div class="row exports">
+      <button id="copy">Copy PNG</button>
+      <button id="download" class="primary">Download PNG</button>
+    </div>
+    <div id="sharing" role="group" aria-label="Share this card" hidden>
+      <div class="row" id="native-share-row" hidden><button id="share-image">Share image</button></div>
+      <p>Download the PNG, then attach it to your post.</p>
       <div class="row">
-        <button id="copy">Copy PNG</button>
-        <button id="download" class="primary">Download PNG</button>
+        <a href="https://www.linkedin.com/feed/" target="_blank" rel="noopener noreferrer">LinkedIn</a>
+        <a href="https://www.facebook.com/" target="_blank" rel="noopener noreferrer">Facebook</a>
+        <a href="https://www.instagram.com/" target="_blank" rel="noopener noreferrer">Instagram</a>
       </div>
-      <div id="sharing" role="group" aria-label="Share this card" hidden>
-        <div class="row" id="native-share-row" hidden><button id="share-image">Share image</button></div>
-        <p>Download the PNG, then attach it to your post.</p>
-        <div class="row">
-          <a href="https://www.linkedin.com/feed/" target="_blank" rel="noopener noreferrer">LinkedIn</a>
-          <a href="https://www.facebook.com/" target="_blank" rel="noopener noreferrer">Facebook</a>
-          <a href="https://www.instagram.com/" target="_blank" rel="noopener noreferrer">Instagram</a>
-        </div>
-      </div>
+    </div>
+    <div class="control-footer">
+      <p class="keyboard-hint">Use ← and → to move.</p>
       <p id="status" role="status"></p>
-      <div class="key-help">Use ← and → to move through the deck.</div>
-    </aside>
-  </main>
-</div>
+    </div>
+  </div>
+</main>
 <script id="deck-data" type="application/json">@@DATA@@</script>
 <script>
 "use strict";
@@ -109,19 +151,19 @@ for (const card of deck.cards) {
 const NS = "http://www.w3.org/2000/svg";
 const W = 1080, H = 1350;
 const INK = "#fff8f1";
+const FONT = '"Avenir Next", "Segoe UI", system-ui, sans-serif';
+const MONO = "ui-monospace, Menlo, Consolas, monospace";
 const decimal = new Intl.NumberFormat("en-US");
 const themes = [
-  ["#241267", "#5743e2", "#f0b8ff"], ["#5c152a", "#c34756", "#ffca80"],
-  ["#103f46", "#18716b", "#aff4cd"], ["#3e1b53", "#8d408d", "#ffd5b6"],
-  ["#242351", "#3765ba", "#dad2ff"], ["#512d1b", "#a15127", "#ffe17e"]
+  ["#211349", "#4c54cb", "#ffe0ad"], ["#49182e", "#bb376b", "#ffd0c2"],
+  ["#082d33", "#14766d", "#baf4dc"], ["#341637", "#824597", "#f9d9ff"],
+  ["#142947", "#305da6", "#cfebff"], ["#49232d", "#a1533a", "#ffe0ab"]
 ];
-const motifs = ["stair", "tape", "orbit", "ledger", "squares", "sparks", "punch", "sweep",
-  "traces", "bleachers", "rosette", "combs", "fold", "planes", "wave", "shingles", "scan",
-  "stacks", "patch", "diamond", "cable", "truss", "heads", "twin", "brackets", "signal",
-  "wickets", "sunbeam", "dashes", "tiles", "slalom", "ladder", "switchback", "halftone", "crossing", "journals", "waypoints", "coils", "joins", "wayfinding"];
+const motifs = ["branches", "patch", "contours", "waves", "contributions", "constellation", "traces", "orbits"];
 const $ = id => document.getElementById(id);
 const stage = $("stage");
 const quiz = $("quiz");
+const progress = $("progress");
 const answers = new Map();
 const sharesAt = deck.cards.findIndex(card => card.layout === "share");
 let index = 0;
@@ -141,7 +183,8 @@ function label(parent, value, x, y, width, size, opts = {}) {
   if (value === "") return null;
   const node = svg(parent, "text", {
     x, y, "font-size": size, "font-weight": opts.weight || 600,
-    "font-family": opts.mono ? "monospace" : "system-ui, sans-serif",
+    "font-family": opts.mono ? MONO : FONT,
+    "font-style": opts.italic ? "italic" : "normal",
     fill: opts.fill || INK, "data-max-width": width, "data-min-x": x,
     "text-anchor": "start"
   });
@@ -166,8 +209,13 @@ function label(parent, value, x, y, width, size, opts = {}) {
       node.textContent = letters.slice(0, low).join("") + "…";
     }
   }
-  const left = node.getBBox().x;
-  if (left < x) node.setAttribute("x", String(x + (x - left)));
+  if (opts.right) {
+    node.setAttribute("text-anchor", "end");
+    node.setAttribute("x", String(x + width - 4));
+  } else {
+    const left = node.getBBox().x;
+    if (left < x) node.setAttribute("x", String(x + (x - left)));
+  }
   return node;
 }
 
@@ -175,7 +223,7 @@ function heading(parent, value, x, y, width, size, maxLines, opts = {}) {
   if (!String(value).trim()) return y;
   const words = String(value).trim().split(/\s+/);
   const probe = svg(parent, "text", {"font-size": size, "font-weight": opts.weight || 750,
-    "font-family": "system-ui, sans-serif", visibility: "hidden"});
+    "font-family": opts.mono ? MONO : FONT, "font-style": opts.italic ? "italic" : "normal", visibility: "hidden"});
   const lines = [];
   let line = "";
   while (words.length && lines.length + 1 < maxLines) {
@@ -196,150 +244,208 @@ function heading(parent, value, x, y, width, size, maxLines, opts = {}) {
 }
 
 function motif(parent, code, accent) {
-  const g = svg(parent, "g", { transform: "translate(46 916)", opacity: ".51",
-    stroke: accent, "stroke-width": 3, fill: "none" });
-  const n = code % 8 + 3;
-  const step = 930 / n;
-  const angle = (code * 19 % 50) - 25;
-  const offset = (code * 11 % 40);
-  for (let i = 0; i < n + 1; i += 1) {
-    const x = 35 + step * i;
-    const y = 54 + ((i + code) * 37 % 88);
-    const scale = .75 + (i % 3) * .23;
-    const p = svg(g, "g", { transform: `translate(${x} ${y}) rotate(${angle}) scale(${scale})` });
-    const family = code % 16;
-    if (family === 0) svg(p, "path", {d: "M-47 80 H-18 V49 H18 V17 H49 V-18 H72"});
-    if (family === 1) svg(p, "rect", {x: -37, y: -offset, width: 66, height: 138, rx: 35});
-    if (family === 2) {
-      svg(p, "ellipse", {cx: 0, cy: 40, rx: 43 + offset, ry: 63});
-      svg(p, "circle", {cx: 7, cy: -13, r: 7, fill: accent});
+  const family = motifs[code % motifs.length];
+  const variation = Math.floor(code / motifs.length);
+  const g = svg(parent, "g", {stroke: accent, fill: "none", "stroke-linecap": "round"});
+  switch (family) {
+    case "branches": {
+      for (let lane = 0; lane < 5; lane += 1) {
+        const x = 720 + lane * 82 + variation * 23;
+        const y = 192 + (lane * 147 + variation * 74) % 552;
+        svg(g, "path", {d: `M${-215 + lane * 194} 1388 C${100 + lane * 125} 1150 ${x} 1090 ${x} 809 V${y}`,
+          "stroke-width": lane % 2 ? 5 : 3, opacity: lane === 1 ? ".34" : ".22"});
+        for (const offset of [0, 126]) {
+          svg(g, "circle", {cx: x, cy: y + offset, r: offset ? 8 : 13, fill: accent, stroke: "none", opacity: ".29"});
+        }
+      }
+      break;
     }
-    if (family === 3) svg(p, "path", {d: "M-41 -20 H45 M-41 6 H32 M-41 32 H45 M-41 58 H21 M-41 84 H45"});
-    if (family === 4) svg(p, "path", {d: "M-37 -32 h74 v74 h-74 z m19 19 h74 v74 h-74 z m19 19 h74 v74 h-74 z"});
-    if (family === 5) svg(p, "path", {d: "M0 -33 L9 2 44 11 9 20 0 55 -9 20 -44 11 -9 2 Z", fill: accent});
-    if (family === 6) {
-      for (let j = 0; j < 4; j += 1) svg(p, "circle", {cx: 0, cy: 4 + 29 * j, r: 6 + j * 2, fill: accent});
+    case "patch": {
+      for (let row = 0; row < 22; row += 1) {
+        const x = -170 + (row * 167 + variation * 97) % 1040;
+        const y = 58 + row * 63;
+        svg(g, "path", {d: `M${x} ${y} h14 ${row % 3 ? `m-7 -7 v14 m24 -7` : `m17 0`} h${80 + row * 39 % 275}`,
+          "stroke-width": row % 4 === 0 ? 5 : 3, opacity: row % 4 === 0 ? ".22" : ".12"});
+      }
+      break;
     }
-    if (family === 7) svg(p, "path", {d: "M-45 75 Q-55 -22 54 -16 M-26 93 Q-36 -4 73 2 M-7 111 Q-17 14 92 20"});
-    if (family === 8) svg(p, "path", {d: "M-48 78 H-24 L-7 37 H20 L41 -12 H75 M-48 103 H-14 L3 62 H30 L51 13 H75"});
-    if (family === 9) svg(p, "path", {d: "M-54 95 L-24 37 -6 78 14 27 37 69 56 0 81 95 Z"});
-    if (family === 10) {
-      for (let a = 0; a < 180; a += 30) svg(p, "ellipse", {rx: 15, ry: 51, transform: `rotate(${a})`});
+    case "contours": {
+      const x = 1060 - 112 * variation;
+      const y = 1145 - 108 * variation;
+      for (let band = 1; band <= 12; band += 1) {
+        const r = band * 65;
+        svg(g, "path", {d: `M${x - r} ${y} c0 ${-r * 1.1} ${r * 1.62} ${-r} ${r * 1.89} ${-r * .37}
+          s${-r * .31} ${r * 1.74} ${-r * 1.45} ${r * 1.12} q${-r * .45} ${-r * .31} ${-r * .44} ${-r * .75}Z`,
+          "stroke-width": band % 4 === 0 ? 5 : 3, opacity: band % 4 === 0 ? ".23" : ".13"});
+      }
+      break;
     }
-    if (family === 11) svg(p, "path", {d: "M-32 93 V-31 H63 M-12 63 V-11 H63 M8 37 V9 H63 M28 39 V29 H63"});
-    if (family === 12) svg(p, "path", {d: "M-45 70 L10 -31 69 70 10 107 Z M10 -31 V107 M-45 70 H69"});
-    if (family === 13) svg(p, "path", {d: "M-55 27 L4 -12 66 29 11 73 Z M-55 53 L11 96 66 53 M-55 79 L11 122 66 79"});
-    if (family === 14) svg(p, "path", {d: "M-52 22 C-30 -36 -8 -36 16 22 S63 80 85 22 M-52 58 C-30 0 -8 0 16 58 S63 116 85 58"});
-    if (family === 15) svg(p, "path", {d: "M-50 -16 H35 L59 14 35 44 H-50 L-26 14 Z M-26 44 L-50 74 H35 L59 44"});
-  }
-  if (code >= 16) {
-    svg(g, "path", {d: `M0 ${237 - offset} H990 M0 ${251 - offset} H990`, "stroke-dasharray": `${7 + code} 15`});
+    case "waves": {
+      for (let wave = 0; wave < 11; wave += 1) {
+        const y = 580 + (wave - variation) * 78;
+        svg(g, "path", {d: `M-60 ${y + 230} C320 ${y + 500} 420 ${y - 192} 756 ${y + 22} S1080 ${y + 132} 1160 ${y - 84}`,
+          "stroke-width": wave % 3 === 0 ? 5 : 3, opacity: wave % 3 === 0 ? ".24" : ".14"});
+      }
+      break;
+    }
+    case "contributions": {
+      for (let col = 0; col < 12; col += 1) {
+        for (let row = 0; row < 8; row += 1) {
+          const value = (col * 23 + row * 41 + row * col * 11 + variation * 17) % 43;
+          if (value < 14) continue;
+          svg(g, "rect", {x: 216 + col * 85 - variation * 76, y: 751 + row * 85 - col * 19,
+            width: 60, height: 60, rx: 12, fill: accent, stroke: "none", opacity: (value - 12) / 190});
+        }
+      }
+      break;
+    }
+    case "constellation": {
+      for (let i = 0; i < 26; i += 1) {
+        const x = 92 + (i * 173 + variation * 211) % 950;
+        const y = 45 + (i * 431 + variation * 71) % 1280;
+        if (i % 3 === 0) {
+          svg(g, "path", {d: `M${x} ${y} l${123 + (i * 43) % 189} ${-112 + (i * 33) % 190}`,
+            "stroke-width": 2, opacity: ".19"});
+        }
+        svg(g, "circle", {cx: x, cy: y, r: i % 3 === 0 ? 8 : 3, fill: accent, stroke: "none", opacity: ".31"});
+      }
+      break;
+    }
+    case "traces": {
+      for (let lane = 0; lane < 14; lane += 1) {
+        const x = 45 + lane * 76;
+        const y = 250 + (lane * 131 + variation * 91) % 980;
+        svg(g, "path", {d: `M${x} 1390 V${y} l${lane % 2 ? -56 : 56} -60 v-100`,
+          "stroke-width": lane % 3 === 0 ? 5 : 2, opacity: lane % 3 === 0 ? ".21" : ".11"});
+      }
+      break;
+    }
+    case "orbits": {
+      const x = 910 - variation * 128, y = 970 - variation * 79;
+      for (let orbit = 1; orbit <= 12; orbit += 1) {
+        const r = 68 * orbit;
+        svg(g, "ellipse", {cx: x, cy: y, rx: r, ry: r * .66, transform: `rotate(-23 ${x} ${y})`,
+          "stroke-width": orbit % 4 === 0 ? 5 : 3, opacity: orbit % 4 === 0 ? ".25" : ".15"});
+      }
+      break;
+    }
   }
 }
 
 function background(root, card, base, color, accent) {
   const defs = svg(root, "defs");
-  const motifClip = svg(defs, "clipPath", {id: "motif-band"});
-  svg(motifClip, "rect", {x: 38, y: 909, width: 1004, height: 297});
   const gradient = svg(defs, "linearGradient", {id: "field", x1: 0, y1: 0, x2: 1, y2: 1});
   svg(gradient, "stop", {offset: 0, "stop-color": base});
+  svg(gradient, "stop", {offset: ".40", "stop-color": base});
   svg(gradient, "stop", {offset: 1, "stop-color": color});
+  const glow = svg(defs, "radialGradient", {id: "glow", cx: ".92", cy: ".92", r: ".7"});
+  svg(glow, "stop", {offset: 0, "stop-color": accent, "stop-opacity": ".27"});
+  svg(glow, "stop", {offset: 1, "stop-color": accent, "stop-opacity": 0});
   svg(root, "rect", {width: W, height: H, fill: "url(#field)"});
-  svg(root, "rect", {x: 37, y: 37, width: 1006, height: 1276, fill: "none", stroke: accent,
-    "stroke-width": 2, opacity: ".65"});
-  svg(root, "path", {d: "M37 143 H1043 M37 907 H1043 M37 1207 H1043",
-    fill: "none", stroke: accent, opacity: ".63", "stroke-width": "2"});
-  motif(svg(root, "g", {"clip-path": "url(#motif-band)"}), card.motif, accent);
-  label(root, "+ / −", 76, 110, 220, 40, {mono: true, fill: accent, weight: 800});
-  label(root, deck.mode === "demo" ? "Demo data" : "Year in Diff", 780, 109, 228, 31,
-        {mono: true, fill: accent});
-  label(root, card.private ? "Private card" : "Year in Diff", 76, 1272, 610, 31,
-        {mono: true, fill: accent});
-  const number = String(index + 1).padStart(2, "0");
-  label(root, card.layout === "share" ? String(deck.year) : number + " / " + deck.cards.length,
-        810, 1272, 196, 30, {mono: true, fill: accent});
+  svg(root, "rect", {width: W, height: H, fill: "url(#glow)"});
+  motif(root, card.motif, accent);
+  label(root, "+ / −", 92, 122, 180, 42, {mono: true, fill: accent, weight: 800});
+  label(root, deck.mode === "demo" ? "Year in Diff · Demo data" : "Year in Diff",
+        92, 1256, 540, 27, {fill: INK, weight: 650});
+  if (card.private || card.layout === "share") {
+    label(root, card.private ? "Private card" : String(deck.year), 738, 1256, 250, 27,
+          {right: true, fill: accent});
+  }
 }
 
 function renderCard() {
   const card = deck.cards[index];
   const [base, color, accent] = themes[card.theme];
+  const family = motifs[card.motif % motifs.length];
+  const variant = Math.floor(card.motif / motifs.length);
   stage.replaceChildren();
-  const root = svg(stage, "svg", { xmlns: NS, viewBox: `0 0 ${W} ${H}`, width: W, height: H,
-    role: "img", "aria-label": card.title, "data-motif": motifs[card.motif], "data-theme": card.theme });
+  const root = svg(stage, "svg", { xmlns: NS, viewBox: `0 0 ${W} ${H}`, width: W, height: H, overflow: "hidden",
+    role: "img", "aria-label": card.title, "data-motif": `${family}-${variant}`, "data-theme": card.theme });
   background(root, card, base, color, accent);
   const X = 92, WIDTH = 896;
   if (card.layout === "cover") {
-    label(root, String(deck.year), X, 381, WIDTH, 185, {weight: 820, fill: accent});
-    heading(root, card.id === "cover" ? "in Diff" : card.title, X, 570, WIDTH, 170, 1, {weight: 830});
-    heading(root, card.unit, X + 6, 692, WIDTH - 12, 47, 2, {weight: 560});
-    if (card.quip) heading(root, card.quip, X + 6, 807, WIDTH - 12, 32, 2);
+    label(root, String(deck.year), X, 518, WIDTH, 252, {weight: 800, fill: accent});
+    heading(root, card.id === "cover" ? "in Diff" : card.title, X, 720, WIDTH, 188, 1, {weight: 800});
+    heading(root, card.unit, X + 9, 842, WIDTH - 18, 48, 2, {weight: 550});
+    if (card.quip) heading(root, card.quip, X + 9, 1052, WIDTH - 18, 40, 2, {italic: true, weight: 550});
     return;
   }
 
-  const headlineY = heading(root, card.title, X, 253, WIDTH, card.layout === "quiz" ? 78 : 91, 2,
-                            {weight: 810});
+  const headlineY = heading(root, card.title, X, 277, WIDTH, card.layout === "quiz" ? 78 : 92, 2, {weight: 780});
   if (card.layout === "metric") {
-    const size = typeof card.value === "number" ? 236 : 133;
-    heading(root, typeof card.value === "number" ? decimal.format(card.value) : card.value,
-            X, 605, WIDTH, size, typeof card.value === "number" ? 1 : 2,
-            {fill: accent, weight: 820});
-    heading(root, card.unit, X + 6, 804, WIDTH - 12, 35, 2, {weight: 540});
+    const numeric = typeof card.value === "number";
+    const valueY = heading(root, numeric ? decimal.format(card.value) : card.value,
+                           X, 654, WIDTH, numeric ? 248 : 144, numeric ? 1 : 2, {fill: accent, weight: 800});
+    heading(root, card.unit, X + 5, valueY + 110, WIDTH - 10, 40, 2, {weight: 550});
   }
   if (card.layout === "hist") {
     const step = WIDTH / Math.max(card.bins.length, 1);
     const ceiling = Math.max(1, ...card.bins);
-    svg(root, "path", {d: `M${X} 711 H${X + WIDTH}`, stroke: accent, opacity: ".8", "stroke-width": 2});
+    svg(root, "path", {d: `M${X} 809 H${X + WIDTH}`, stroke: accent, opacity: ".4", "stroke-width": 2});
     card.bins.forEach((value, i) => {
-      const size = value / ceiling * 290;
-      svg(root, "rect", {x: X + i * step + 3, y: 710 - size, width: Math.max(1, step - 6),
-        height: Math.max(2, size), fill: accent, opacity: value ? ".95" : ".4"});
+      const size = Math.max(3, value / ceiling * 352);
+      svg(root, "rect", {x: X + i * step + 4, y: 806 - size, width: Math.max(1, step - 8),
+        height: size, rx: 7, fill: accent, opacity: value ? ".93" : ".4"});
     });
     const hour = card.bins.length === 24;
     if (card.bins.length === 12 || hour) {
-      label(root, hour ? "00:00" : "JAN", X, 762, 147, 26, {mono:true});
-      label(root, hour ? "12:00" : "JUL", 500, 762, 147, 26, {mono:true});
-      label(root, hour ? "23:00" : "DEC", 856, 762, 131, 26, {mono:true});
+      label(root, hour ? "00:00" : "Jan", X, 858, 147, 28, {mono: true});
+      label(root, hour ? "12:00" : "Jul", 500, 858, 147, 28, {mono: true});
+      label(root, hour ? "23:00" : "Dec", 856, 858, 131, 28, {mono: true, right: true});
     }
-    heading(root, card.unit, X, 833, WIDTH, 31, 2);
+    heading(root, card.unit, X, 945, WIDTH, 35, 2, {weight: 580});
   }
   if (["bars", "list", "share"].includes(card.layout)) {
     const isBars = card.layout === "bars";
     const isShare = card.layout === "share";
     const ceiling = Math.max(1, ...card.items.map(item => Number(item[1]) || 0));
-    const step = Math.min(104, 410 / Math.max(1, card.items.length));
-    const top = Math.max(397, headlineY + 61);
+    const step = Math.min(129, 514 / Math.max(1, card.items.length));
+    const top = Math.max(435, headlineY + 80);
     card.items.forEach(([name, value], i) => {
       const y = top + step * i;
-      label(root, name, X, y, 540, isShare ? 38 : 33, {weight: 670});
+      label(root, name, X, y, 600, isShare ? 43 : 38, {weight: 550});
       label(root, typeof value === "number" ? decimal.format(value) : value,
-            650, y, 337, isShare ? 45 : 34, {mono: true, fill: accent, weight: 760});
+            707, y, 281, isShare ? 58 : 42, {right: true, fill: accent, weight: 750});
       if (isBars) {
         const width = WIDTH * Math.min(1, Number(value) / ceiling);
-        svg(root, "rect", {x: X, y: y + 13, width: WIDTH, height: 6, fill: accent, opacity: ".25"});
-        if (width > 0) svg(root, "rect", {x: X, y: y + 13, width, height: 6, fill: accent});
-      } else {
-        svg(root, "path", {d: `M${X} ${y + 19} H${X + WIDTH}`, stroke: accent, opacity: ".4"});
+        svg(root, "rect", {x: X, y: y + 19, width: WIDTH, height: 8, rx: 4, fill: accent, opacity: ".19"});
+        if (width > 0) svg(root, "rect", {x: X, y: y + 19, width, height: 8, rx: 4, fill: accent});
+      } else if (i < card.items.length - 1) {
+        svg(root, "path", {d: `M${X} ${y + 24} H${X + WIDTH}`, stroke: accent, opacity: ".25"});
       }
     });
-    if (card.unit) heading(root, card.unit, X, 864, WIDTH, 30, 1);
+    if (card.unit) heading(root, card.unit, X, top + step * (card.items.length - 1) + 76, WIDTH, 34, 1);
   }
   if (card.layout === "quiz") {
+    // Browser controls sit over this artwork. PNG export uses the artwork by itself.
+    const panel = svg(root, "g", {"data-quiz-art": "", "aria-hidden": "true"});
     card.options.forEach((option, i) => {
-      const y = 490 + i * 101;
-      const revealed = answers.has(index) && i === card.answer;
-      svg(root, "rect", {x: X, y: y - 52, width: WIDTH, height: 78, fill: accent,
-        "fill-opacity": revealed ? ".27" : ".08", stroke: accent, "stroke-opacity": ".6"});
-      label(root, String.fromCharCode(65 + i) + "  /  " + option, X + 22, y, WIDTH - 44, 40,
-            {fill: revealed ? accent : INK});
+      const y = 466 + i * 112;
+      const correct = answers.has(index) && i === card.answer;
+      const incorrect = !correct && answers.get(index) === i;
+      const ink = correct ? "#201735" : INK;
+      svg(panel, "rect", {x: X, y, width: WIDTH, height: 94, rx: 47,
+        fill: correct ? accent : "#1c163c", "fill-opacity": correct ? 1 : ".42",
+        stroke: incorrect ? "#ffa6aa" : accent, "stroke-opacity": correct || incorrect ? 1 : ".6", "stroke-width": 2});
+      label(panel, String.fromCharCode(65 + i), X + 40, y + 62, 46, 31, {fill: correct ? ink : accent, mono: true});
+      label(panel, option, X + 110, y + 63, WIDTH - 222, 44, {fill: ink});
+      if (correct || incorrect) {
+        svg(panel, "path", {
+          d: correct ? "M0 14 l11 11 21 -23" : "M4 4 l24 24 M28 4 l-24 24",
+          transform: `translate(${X + WIDTH - 88} ${y + 32})`,
+          fill: "none", stroke: ink, "stroke-width": 5, "stroke-linecap": "round", "stroke-linejoin": "round",
+          "data-mark": correct ? "correct" : "incorrect"
+        });
+      }
     });
   }
   if (card.layout === "poem") {
-    card.lines.forEach((line, i) => label(root, line, X, 485 + i * 111, WIDTH, 56,
-                                         {fill: i === 1 ? accent : INK, weight: 670}));
+    card.lines.forEach((line, i) => label(root, line, X, 521 + i * 118, WIDTH, 60,
+                                         {fill: i === 1 ? accent : INK, weight: 650, italic: true}));
   }
   if (card.quip) {
-    svg(root, "rect", {x: 67, y: 1047, width: 946, height: 137, fill: base, opacity: ".91"});
-    heading(root, card.quip, X + 3, 1108, WIDTH - 6, 39, 2, {weight: 690});
+    svg(root, "path", {d: `M${X} 1083 h44`, stroke: accent, "stroke-width": 4, "stroke-linecap": "round"});
+    heading(root, card.quip, X, 1146, WIDTH, 38, 2, {weight: 570, italic: true});
   }
 }
 
@@ -349,15 +455,34 @@ function schedule() {
   if (autoplay && !waiting) timer = setTimeout(() => show((index + 1) % deck.cards.length), 8000);
 }
 
-function show(to, keepStatus = false) {
+function markQuiz(card) {
+  const picked = answers.get(index);
+  [...quiz.querySelectorAll("button")].forEach((button, choice) => {
+    const result = choice === card.answer ? "correct" : choice === picked ? "incorrect" : "";
+    button.dataset.result = result;
+    button.setAttribute("aria-disabled", "true");
+    if (result) button.setAttribute("aria-label", card.options[choice] + (result === "correct" ? ", correct answer" : ", your answer"));
+    button.lastElementChild.textContent = result === "correct" ? "✓" : result === "incorrect" ? "×" : "";
+  });
+}
+
+function show(to) {
   index = Math.max(0, Math.min(to, deck.cards.length - 1));
   const card = deck.cards[index];
+  const [, color, accent] = themes[card.theme];
+  document.documentElement.style.setProperty("--card-color", color);
+  document.documentElement.style.setProperty("--card-accent", accent);
+  stage.toggleAttribute("data-navigable", card.layout !== "quiz" && deck.cards.length > 1);
   renderCard();
   $("counter").value = `${index + 1} / ${deck.cards.length}`;
   $("counter").dataset.total = deck.cards.length;
   $("prev").disabled = index === 0;
   $("next").disabled = index === deck.cards.length - 1;
-  $("progress").firstElementChild.style.width = (index + 1) / deck.cards.length * 100 + "%";
+  [...progress.children].forEach((step, i) => {
+    step.classList.toggle("seen", i < index);
+    step.classList.toggle("current", i === index);
+  });
+  $("share").disabled = index === sharesAt;
   $("sharing").hidden = card.layout !== "share";
   if (!$("sharing").hidden) prepareShareImage();
   quiz.hidden = card.layout !== "quiz";
@@ -365,17 +490,31 @@ function show(to, keepStatus = false) {
   if (!quiz.hidden) {
     card.options.forEach((option, choice) => {
       const button = document.createElement("button");
-      button.textContent = String(option);
-      button.disabled = answers.has(index);
+      button.type = "button";
+      button.className = "quiz-choice";
+      button.title = option;
+      for (const [cssClass, text] of [
+        ["quiz-letter", String.fromCharCode(65 + choice)], ["quiz-option", option], ["quiz-result", ""]
+      ]) {
+        const span = document.createElement("span");
+        span.className = cssClass;
+        span.textContent = text;
+        if (cssClass !== "quiz-option") span.setAttribute("aria-hidden", "true");
+        button.append(span);
+      }
       quiz.append(button);
       button.addEventListener("click", () => {
+        if (answers.has(index)) return;
         answers.set(index, choice);
+        renderCard();
+        markQuiz(card);
         $("status").textContent = choice === card.answer ? "Correct." : "The answer is " + card.options[card.answer] + ".";
-        show(index, true);
+        schedule();
       });
     });
+    if (answers.has(index)) markQuiz(card);
   }
-  if (!keepStatus) $("status").textContent = "";
+  $("status").textContent = "";
   schedule();
 }
 
@@ -458,6 +597,11 @@ $("copy").addEventListener("click", async () => {
 });
 $("prev").addEventListener("click", () => show(index - 1));
 $("next").addEventListener("click", () => show(index + 1));
+stage.addEventListener("click", event => {
+  if (!stage.hasAttribute("data-navigable")) return;
+  const {left, width} = stage.getBoundingClientRect();
+  show(index + (event.clientX - left < width * .25 ? -1 : 1));
+});
 $("share").hidden = sharesAt < 0;
 $("share").addEventListener("click", () => show(sharesAt));
 $("autoplay").addEventListener("click", () => {
@@ -473,7 +617,10 @@ document.addEventListener("keydown", event => {
     show(index + (event.key === "ArrowLeft" ? -1 : 1));
   }
 });
-$("source").textContent = deck.mode === "demo" ? "Demo edition" : `${deck.year} edition`;
+for (const _ of deck.cards) progress.append(document.createElement("span"));
+progress.hidden = false;
+$("deck-controls").hidden = false;
+$("source").textContent = deck.mode === "demo" ? "Demo edition" : String(deck.year);
 show(0);
 </script>
 </body>
