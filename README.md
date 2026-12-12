@@ -17,38 +17,53 @@ Play it in your browser, revisit it in your terminal, or share a portrait PNG.
 
 ## Try the demo
 
-Download the bundle for your operating system from [GitHub Releases](https://github.com/NimbleEngineer21/year-in-diff/releases),
-extract it, and put its executable on your PATH. Run `year-in-diff.exe` on Windows.
+1. Download the ZIP for your platform from the [latest release](https://github.com/NimbleEngineer21/year-in-diff/releases/latest). Choose `arm64` for Apple Silicon or ARM64 systems, and `amd64` for Intel or AMD x64 systems.
+2. Extract the ZIP and open a terminal in the folder containing the extracted `year-in-diff` directory.
+3. Run the command for your platform.
+
+macOS and Linux
 
 ```sh
-year-in-diff demo
+./year-in-diff/bin/year-in-diff demo
 ```
 
-Verify the archive before running it.
+Windows PowerShell
+
+```powershell
+.\year-in-diff\bin\year-in-diff.exe demo
+```
+
+Open `year-in-diff-demo.html` from that folder in Finder, File Explorer, or your
+file manager. The demo uses synthetic data and works offline. Use the arrows
+or **Autoplay** to move through the deck. Every card exports at 1080 × 1350
+using **Copy PNG** or **Download PNG**. Choose **Share card** for the aggregate
+recap and links to LinkedIn, Facebook, and Instagram.
+
+Use the same executable path with other commands, or add the extracted
+`year-in-diff/bin/` directory to your PATH to run `year-in-diff` from anywhere.
+
+<details>
+<summary>Verify a download or build from source</summary>
+
+Verify your platform archive with the GitHub CLI. For example:
 
 ```sh
 gh attestation verify year-in-diff_darwin_arm64.zip --repo NimbleEngineer21/year-in-diff
 ```
 
-macOS bundles ship without Apple notarization. If macOS blocks a bundle you
-have verified, see [Apple’s Open Anyway instructions](https://support.apple.com/en-us/102445).
+macOS bundles ship without Apple notarization. For a verified archive you
+trust, see [Apple’s Open Anyway instructions](https://support.apple.com/en-us/102445)
+if macOS blocks the executable.
 
-To build a development checkout, run `go -C skills/year-in-diff build -o ../../year-in-diff .`.
+Build a development checkout with `go -C skills/year-in-diff build -o ../../year-in-diff .`.
 
-Open the HTML path it prints. Use the arrows to step through the cards or
-select **Autoplay**. Choose **Share card** to jump to the portrait recap,
-then **Copy PNG** or **Download PNG**. On browsers that support file sharing,
-**Share image** opens your device's share menu. You can also open LinkedIn,
-Facebook, or Instagram and attach the saved PNG to your post. The demo works
-offline and every card exports at 1080 × 1350.
+</details>
 
 ## Install the skill
 
-The commands below use a recent [GitHub CLI with `gh skill`](https://cli.github.com/manual/gh_skill_install).
-Each installs the same [Agent Skills package](skills/year-in-diff/SKILL.md).
-Use the command for your agent and put the release executable on your PATH.
-For an installation with the executable already bundled, extract the platform
-ZIP directly into the agent's personal skill directory.
+Extract the platform ZIP into your agent’s personal skill directory. The
+archive creates a `year-in-diff/` folder with `SKILL.md` and the platform
+executable in `bin/`. Start a fresh agent session and ask it to show the demo.
 
 | Agent | Extract into |
 | --- | --- |
@@ -56,9 +71,12 @@ ZIP directly into the agent's personal skill directory.
 | Claude Code | `~/.claude/skills/` |
 | Copilot CLI and VS Code | `~/.copilot/skills/` |
 
-The archive creates a `year-in-diff/` folder with `SKILL.md` and its executable
-under `bin/`. On macOS or Linux, use `chmod u+x` on the official executable if
-a skill installer copies it without its execute permission.
+On macOS or Linux, use `chmod u+x` on the official executable if a skill
+installer copies it without its execute permission.
+
+The setup commands below use [GitHub CLI to install the skill files](https://cli.github.com/manual/gh_skill_install).
+For this route, put the executable from the platform ZIP on your PATH.
+Each setup uses the same [Agent Skills package](skills/year-in-diff/SKILL.md).
 
 <details open>
 <summary><strong>Codex and ChatGPT desktop</strong></summary>
@@ -168,6 +186,12 @@ are opt-in. Your share card contains aggregate counts.
 The executable prints where the summary and raw response cache are stored, along
 with a deletion command. Use `--no-cache` to skip raw response storage.
 [Storage and privacy details](skills/year-in-diff/references/setup.md#modes-and-local-files).
+
+## Feedback
+
+Try the bundled demo first so we can reproduce install problems with synthetic data.
+[Report a problem](https://github.com/NimbleEngineer21/year-in-diff/issues/new?template=bug-report.yml)
+with your version, platform, and redacted error text.
 
 ## License and maintenance
 
