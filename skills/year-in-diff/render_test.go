@@ -31,6 +31,10 @@ func TestBrowserFixtures(t *testing.T) {
 	if err := run([]string{"web-demo", "--output", filepath.Join(dir, "site.html"), "--ko-fi", "fixture-support"}, strings.NewReader(""), os.Stdout); err != nil {
 		t.Fatal(err)
 	}
+	if err := run([]string{"web-demo", "--output", filepath.Join(dir, "site-analytics.html"), "--ko-fi", "fixture-support",
+		"--posthog-token", "phc_fixture", "--posthog-region", "eu"}, strings.NewReader(""), os.Stdout); err != nil {
+		t.Fatal(err)
+	}
 	base := s
 	base.Cards = []card{{ID: "zeros", Title: "Nothing on the axis", Layout: "hist", Bins: make([]float64, 24)},
 		{ID: "empty", Title: "Empty series", Layout: "hist"},

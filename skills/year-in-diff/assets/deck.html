@@ -266,6 +266,7 @@ const progress = $("progress");
 const answers = new Map();
 const highlightShare = highlights.findIndex(card => card.layout === "share");
 let publicRecap = null;
+let onPublicCard;
 let cards = highlights;
 let sharesAt = highlightShare;
 let index = 0;
@@ -662,6 +663,7 @@ function show(to) {
     if (answers.has(index)) markQuiz(card);
   }
   $("status").textContent = "";
+  if (publicRecap) onPublicCard?.(card.id, index + 1, cards.length);
   schedule();
 }
 

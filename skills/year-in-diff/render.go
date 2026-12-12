@@ -282,7 +282,7 @@ func renderDeck(s summary, out string, selected *selection, all bool) ([]card, e
 	if selected == nil && !all {
 		more = additionalCards(s, cards)
 	}
-	return cards, writeDeck(s, out, cards, more, false, "")
+	return cards, writeDeck(s, out, cards, more, nil)
 }
 
 func additionalCards(s summary, highlights []card) []card {
@@ -310,13 +310,28 @@ func additionalCards(s summary, highlights []card) []card {
 	return more
 }
 
-func writeDeck(s summary, out string, cards, more []card, web bool, coffee string) error {
-	data, err := json.Marshal(struct {
-		Year  int    `json:"year"`
-		Mode  string `json:"mode"`
-		Cards []card `json:"cards"`
-		More  []card `json:"more,omitempty"`
-	}{s.Year, s.Mode, cards, more})
+type postHogConfig struct {
+	Token  string `json:"token"`
+	Region string `json:"region"`
+}
+
+type webDeckOptions struct {
+	coffee  string
+	posthog *postHogConfig
+}
+
+func writeDeck(s summary, out string, cards, more []card, web *webDeckOptions) error {
+	pageData := struct {
+		Year    int            `json:"year"`
+		Mode    string         `json:"mode"`
+		Cards   []card         `json:"cards"`
+		More    []card         `json:"more,omitempty"`
+		PostHog *postHogConfig `json:"posthog,omitempty"`
+	}{Year: s.Year, Mode: s.Mode, Cards: cards, More: more}
+	if web != nil {
+		pageData.PostHog = web.posthog
+	}
+	data, err := json.Marshal(pageData)
 	if err != nil {
 		return err
 	}
@@ -324,7 +339,7 @@ func writeDeck(s summary, out string, cards, more []card, web bool, coffee strin
 	publicScript := ""
 	previewTags := ""
 	coffeeSupport := ""
-	if web {
+	if web != nil {
 		if strings.EqualFold(filepath.Base(out), socialPreviewFilename) {
 			return errors.New("web demo output path must differ from its social preview image")
 		}
@@ -334,9 +349,9 @@ func writeDeck(s summary, out string, cards, more []card, web bool, coffee strin
 		pageClass += " web-demo"
 		publicScript = "<script>\n" + publicRecapScript + "\n</script>"
 		previewTags = socialPreviewTags
-		if coffee != "" {
+		if web.coffee != "" {
 			coffeeSupport = `<p id="coffee-support" hidden>Enjoyed your recap? <a href="https://ko-fi.com/` +
-				html.EscapeString(coffee) + `" rel="noreferrer">Buy me a coffee</a>.</p>`
+				html.EscapeString(web.coffee) + `" rel="noreferrer">Buy me a coffee</a>.</p>`
 		}
 	}
 	// Replacer performs one pass so markers inside descriptions are left as data.

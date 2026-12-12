@@ -17,6 +17,7 @@ import (
 
 var version = "dev"
 var koFiHandle = regexp.MustCompile(`^[a-zA-Z0-9_-]+$`)
+var postHogProjectToken = regexp.MustCompile(`^phc_[a-zA-Z0-9_-]+$`)
 
 func main() {
 	if err := run(os.Args[1:], os.Stdin, os.Stdout); err != nil {
@@ -45,6 +46,8 @@ func run(args []string, input io.Reader, output io.Writer) error {
 		year := f.Int("year", 2026, "Year to demonstrate")
 		out := f.String("output", "dist/index.html", "Static page output path")
 		coffee := f.String("ko-fi", "", "Ko-fi username to link below the final public recap card")
+		posthogToken := f.String("posthog-token", "", "Public PostHog project token for anonymous analytics")
+		posthogRegion := f.String("posthog-region", "us", "PostHog Cloud project region (us or eu)")
 		if err := f.Parse(args[1:]); err != nil {
 			return err
 		}
@@ -54,12 +57,22 @@ func run(args []string, input io.Reader, output io.Writer) error {
 		if *coffee != "" && !koFiHandle.MatchString(*coffee) {
 			return errors.New("provide a Ko-fi username with --ko-fi")
 		}
+		web := &webDeckOptions{coffee: *coffee}
+		if *posthogToken != "" {
+			if !postHogProjectToken.MatchString(*posthogToken) {
+				return errors.New("provide the public PostHog project token (phc_) with --posthog-token")
+			}
+			if *posthogRegion != "us" && *posthogRegion != "eu" {
+				return errors.New("choose us or eu with --posthog-region")
+			}
+			web.posthog = &postHogConfig{Token: *posthogToken, Region: *posthogRegion}
+		}
 		s := demo(*year)
 		cards, err := choose(s, nil, false)
 		if err != nil {
 			return err
 		}
-		if err = writeDeck(s, *out, cards, additionalCards(s, cards), true, *coffee); err != nil {
+		if err = writeDeck(s, *out, cards, additionalCards(s, cards), web); err != nil {
 			return err
 		}
 		fmt.Fprintln(output, "Web demo", absolute(*out))

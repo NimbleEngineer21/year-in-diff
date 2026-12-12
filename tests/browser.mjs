@@ -206,14 +206,28 @@ try {
 
   const publicSite = "https://year-end-diff.test/project/";
   const publicCalls = [];
-  async function openPublicSite(url) {
+  const analyticsURL = "https://eu.i.posthog.com/i/v0/e/";
+  const analytics = new Map();
+  async function openPublicSite(url, {track = false, gpc = false} = {}) {
     const page = await freshPage();
+    const events = [];
+    analytics.set(page, events);
+    const corsHeaders = {"Access-Control-Allow-Origin": new URL(publicSite).origin,
+      "Access-Control-Allow-Methods": "POST, OPTIONS", "Access-Control-Allow-Headers": "content-type"};
+    await page.route(analyticsURL, async route => {
+      const request = route.request();
+      if (request.method() === "OPTIONS") return route.fulfill({status: 204, headers: corsHeaders});
+      events.push({headers: await request.allHeaders(), payload: request.postDataJSON()});
+      await route.fulfill({status: 200, headers: corsHeaders, json: {status: "Ok"}});
+    });
+    if (gpc) await page.addInitScript(() => Object.defineProperty(navigator, "globalPrivacyControl", {value: true}));
     await page.addInitScript(() => {
       Object.defineProperty(navigator, "clipboard", {
         value: {writeText: async value => { window.copiedRecap = value; }}
       });
     });
-    await page.route(`${publicSite}**`, route => route.fulfill({path: path.join(folder, "site.html"), contentType: "text/html"}));
+    const fixture = track ? "site-analytics.html" : "site.html";
+    await page.route(`${publicSite}**`, route => route.fulfill({path: path.join(folder, fixture), contentType: "text/html"}));
     await page.route("https://api.github.com/**", async route => {
       const request = route.request();
       assert.equal(request.headers().authorization, undefined);
@@ -248,7 +262,7 @@ try {
     return page;
   }
 
-  const creator = await openPublicSite(publicSite);
+  const creator = await openPublicSite(publicSite, {track: true});
   const previewURL = await creator.locator('meta[property="og:image"]').getAttribute("content");
   assert.equal(previewURL, "https://nimbleengineer21.github.io/year-in-diff/social-preview.png");
   assert.equal(await creator.locator('meta[name="twitter:card"]').getAttribute("content"), "summary_large_image");
@@ -294,6 +308,8 @@ try {
   assert.equal(await creator.locator("#counter").textContent(), "6 / 6");
   assert.ok(await coffee.isVisible());
   assert.equal(await coffee.getAttribute("href"), "https://ko-fi.com/fixture-support");
+  const creatorShareEvent = creator.waitForResponse(response => response.url() === analyticsURL &&
+    response.request().postDataJSON()?.event === "share link clicked");
   await creator.getByRole("button", {name: "Share link"}).click();
   const sharedLink = `${publicSite}?u=nimbleengineer21&y=2026`;
   await creator.waitForFunction(link => window.copiedRecap === link, sharedLink);
@@ -303,9 +319,10 @@ try {
   const recapPng = await publicPng;
   assert.equal(recapPng.suggestedFilename(), "year-end-diff-nimbleengineer21-2026.png");
   assert.equal(await recapPng.failure(), null);
+  await creatorShareEvent;
   await creator.close();
 
-  const recipient = await openPublicSite(sharedLink);
+  const recipient = await openPublicSite(sharedLink, {track: true});
   await recipient.locator("#stage").getByRole("img", {name: "2026 in diff"}).waitFor();
   await recipient.setViewportSize({width: 390, height: 844});
   assert.equal(await recipient.evaluate(() => document.documentElement.scrollWidth), 390);
@@ -322,10 +339,55 @@ try {
   await recipient.getByRole("button", {name: "Make my recap"}).click();
   await recipient.getByText("GitHub returned partial public results.", {exact: false}).waitFor();
   assert.equal(await recipient.locator("#counter").textContent(), "1 / 2");
+  const recipientSummaryEvent = recipient.waitForResponse(response => response.url() === analyticsURL &&
+    response.request().postDataJSON()?.properties.card === "public" && response.request().postDataJSON()?.properties.entry === "created");
   await recipient.getByRole("button", {name: "Share card", exact: true}).click();
   assert.equal(await recipient.locator("#stage").getByText("Public PRs opened", {exact: true}).count(), 0);
   assert.ok(await recipient.locator("#stage").getByText("Public PRs merged", {exact: true}).isVisible());
+  await recipientSummaryEvent;
   await recipient.close();
+
+  function assertAnalytics(page, expected) {
+    const events = analytics.get(page).sort((a, b) => a.payload.timestamp.localeCompare(b.payload.timestamp));
+    const visitID = events[0]?.payload.distinct_id;
+    assert.match(visitID, /^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/);
+    assert.deepEqual(events.map(({headers, payload}) => {
+      assert.equal(headers.referer, undefined);
+      assert.equal(headers.cookie, undefined);
+      const {event, properties, timestamp} = payload;
+      const {$process_person_profile, $geoip_disable, ...fields} = properties;
+      assert.deepEqual(payload, {api_key: "phc_fixture", event, distinct_id: visitID, timestamp,
+        properties: {$process_person_profile: false, $geoip_disable: true, ...fields}});
+      return [event, fields];
+    }), expected);
+    return visitID;
+  }
+  const creatorVisit = assertAnalytics(creator, [
+    ["recap landing viewed", {}],
+    ...Array.from({length: 3}, () => ["recap requested", {entry: "created"}]),
+    ["recap ready", {entry: "created"}],
+    ...["opened", "merged", "repos", "months", "comeback", "public"].map((card, i) =>
+      ["recap card viewed", {entry: "created", card, position: i + 1, total_cards: 6}]),
+    ["share link clicked", {entry: "created"}]
+  ]);
+  const recipientVisit = assertAnalytics(recipient, [
+    ["recap requested", {entry: "shared"}],
+    ["recap ready", {entry: "shared"}],
+    ["recap card viewed", {entry: "shared", card: "public", position: 6, total_cards: 6}],
+    ["recap card viewed", {entry: "shared", card: "opened", position: 1, total_cards: 6}],
+    ["make yours clicked", {entry: "shared"}],
+    ["recap landing viewed", {}],
+    ["recap requested", {entry: "created"}],
+    ["recap ready", {entry: "created"}],
+    ["recap card viewed", {entry: "created", card: "merged", position: 1, total_cards: 2}],
+    ["recap card viewed", {entry: "created", card: "public", position: 2, total_cards: 2}]
+  ]);
+  assert.notEqual(creatorVisit, recipientVisit);
+  const privateVisit = await openPublicSite(sharedLink, {track: true, gpc: true});
+  await privateVisit.locator("#stage").getByRole("img", {name: "2026 in diff"}).waitFor();
+  await privateVisit.getByRole("button", {name: "Make yours"}).click();
+  assert.deepEqual(analytics.get(privateVisit), []);
+  await privateVisit.close();
 
   const staticPage = await browser.newPage({ javaScriptEnabled: false });
   await staticPage.goto(pathToFileURL(path.join(folder, "demo.html")).href);

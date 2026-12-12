@@ -15,10 +15,48 @@
   const storySampleSize = 50;
   const duetSampleSize = 4;
   const reviewStates = new Set(["APPROVED", "CHANGES_REQUESTED", "COMMENTED", "DISMISSED"]);
+  const posthog = deck.posthog;
+  const collectAnalytics = posthog && location.protocol === "https:" &&
+    navigator.globalPrivacyControl !== true && navigator.doNotTrack !== "1";
+  // A random ID lives in memory for this page only, including when a recipient makes a recap.
+  const visitID = collectAnalytics ? crypto.randomUUID?.() : null;
+  const publicCardIDs = new Set(["opened", "merged", "repos", "months", "comeback", "public-repos", "review-duet", "public"]);
+  const seenCards = new Set();
+  let landingSeen = false;
+  let entry = "";
+  let lastEventAt = 0;
   let pending = null;
   let pendingDuet = null;
   let activeDuet = null;
   let requestedDuet = "";
+
+  function capture(event, properties = {}) {
+    if (!visitID) return;
+    lastEventAt = Math.max(Date.now(), lastEventAt + 1);
+    // Send only explicitly supplied product fields. The capture API needs no browser SDK.
+    void fetch(`https://${posthog.region}.i.posthog.com/i/v0/e/`, {
+      method: "POST", credentials: "omit", referrerPolicy: "no-referrer", redirect: "error", keepalive: true,
+      headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({
+        api_key: posthog.token, event, distinct_id: visitID, timestamp: new Date(lastEventAt).toISOString(),
+        properties: {$process_person_profile: false, $geoip_disable: true, ...properties}
+      })
+    }).catch(() => {});
+  }
+
+  function trackLanding() {
+    if (landingSeen) return;
+    landingSeen = true;
+    capture("recap landing viewed");
+  }
+
+  if (visitID) {
+    onPublicCard = (card, position, totalCards) => {
+      if (!publicCardIDs.has(card) || seenCards.has(card)) return;
+      seenCards.add(card);
+      capture("recap card viewed", {entry, card, position, total_cards: totalCards});
+    };
+  }
 
   function githubLogin(value) {
     const login = value.trim().replace(/^@/, "");
@@ -290,6 +328,8 @@
 
   function showPublic(rec, shared, partner) {
     publicRecap = rec;
+    entry = shared ? "shared" : "created";
+    seenCards.clear();
     requestedDuet = partner ?? "";
     shell.classList.add("showing-public");
     $("public-entry").hidden = true;
@@ -302,6 +342,7 @@
     $("public-details").textContent = rec.partial
       ? "GitHub returned partial public results. Some activity may be missing."
       : `@${rec.login} · ${rec.year} public GitHub activity. This link refreshes from GitHub when opened.`;
+    capture("recap ready", {entry});
     setStory(rec.cards, shared ? rec.cards.length - 1 : 0);
     duetButton.hidden = !rec.duetPulls.length && !partner;
     if (partner) openDuet(partner);
@@ -369,6 +410,7 @@
 
   async function openPublic(login, year, shared, partner) {
     pending?.abort();
+    capture("recap requested", {entry: shared ? "shared" : "created"});
     const controller = new AbortController();
     pending = controller;
     const key = `${login.toLowerCase()}:${year}`;
@@ -418,8 +460,10 @@
   });
 
   $("make-yours").addEventListener("click", () => {
+    capture("make yours clicked", {entry});
     if (location.protocol !== "file:") history.pushState(null, "", cardURL());
     showLookup();
+    trackLanding();
     input.value = "";
     input.focus();
   });
@@ -431,6 +475,7 @@
       $("status").textContent = "Open the hosted page to share a link, or download the PNG here.";
       return;
     }
+    capture("share link clicked", {entry});
     const url = shareInput.value;
     try {
       if (navigator.share && navigator.canShare?.({url})) {
@@ -453,13 +498,14 @@
     const params = new URLSearchParams(location.search);
     const raw = params.get("u");
     input.value = raw?.slice(0, 40) ?? "";
-    if (raw === null) return;
+    if (raw === null) return trackLanding();
     const login = githubLogin(raw);
     const partner = githubLogin(params.get("duet") ?? "");
     const rawYear = params.get("y") ?? String(deck.year);
     const year = /^\d{4}$/.test(rawYear) ? Number(rawYear) : 0;
     if (!login || year < 2009 || year > Math.max(deck.year, new Date().getUTCFullYear())) {
       formStatus.textContent = "This card link is incomplete. Enter a GitHub username to make a new one.";
+      trackLanding();
       return;
     }
     openPublic(login, year, true, partner.toLowerCase() === login.toLowerCase() ? "" : partner);
