@@ -1,0 +1,21 @@
+name: Report a problem
+description: Report a problem with installation, the demo, or a recap.
+body:
+  - type: markdown
+    attributes:
+      value: Use the synthetic demo when possible. Share redacted error text and keep tokens, raw caches, and personal recap files private.
+  - type: input
+    id: environment
+    attributes:
+      label: Year in Diff version and operating system
+      description: Include your version, OS, and architecture if known.
+      placeholder: v0.1.1 on Windows 11 x64
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: Steps to reproduce
+      description: Include the command or action and what happened. Redact private names and credentials.
+    validations:
+      required: true
